@@ -11,7 +11,7 @@ Only one sprite is selected at a time. Priority is: dragging or being thrown; li
 | Reasoning | `think` (31) | Holds until the answer or task result |
 | Typing or multistep work | `computer` (35) | Holds while that work is active |
 | Research or reading a window | `read` (36) | Holds while reading is active |
-| Replying or on a voice call | `talk` / `headset` (101, 102) | Matching speech poses at 3 frames per second; only the mouth changes |
+| Replying or on a voice call | `talk` / `headset` (101–103) | Closed, small and open mouth shapes at 4 frames per second on one fixed body; no speaking bob or automatic hearts |
 | Reminder due | `cheer` (67) | Holds until the reminder clears |
 | Free mode stroll | `walk_l` (21, 23) or `walk_r` (22, 24) | 6 frames per second; 0.34 seconds per step |
 | Jumping or moving to a target | `jump` (25–29) | Plays once across the actual movement duration |
@@ -23,4 +23,4 @@ Only one sprite is selected at a time. Priority is: dragging or being thrown; li
 | Sword flourish | `sword` (81–90) | Plays once, only when explicitly requested |
 | User away | `yawn` (71), then `sleepy` (73) | Starts after 2 minutes, or 1 minute late at night |
 
-All 100 numbered poses belong to at least one of the 56 named action sequences. Additional sequences for bowing, scanning, laughter, fatigue, tea, planning, and bandana appear in the explicit animation showcase or a matching reaction; they are not selected at random. Free mode takes a short walk after 45 seconds of quiet and returns home on its next interval. Walking stops when a task, alert, conversation or direct interaction begins.
+All 100 numbered poses belong to at least one of the 57 named action sequences. Additional sequences for bowing, scanning, laughter, fatigue, tea, planning, and bandana appear in the explicit animation showcase or a matching reaction; they are not selected at random. Free mode takes a short walk after 45 seconds of quiet and returns home on its next interval. Walking stops when a task, alert, conversation or direct interaction begins.

@@ -524,6 +524,11 @@
       "row": 10,
       "column": 1,
       "situation": "speaking"
+    },
+    "103": {
+      "row": 10,
+      "column": 2,
+      "situation": "speaking"
     }
   },
   "strips": {
@@ -578,19 +583,23 @@
     "talk": {
       "poses": [
         101,
+        102,
+        103,
         102
       ],
-      "frames": 2,
-      "fps": 3,
+      "frames": 4,
+      "fps": 4,
       "loop": true
     },
     "headset": {
       "poses": [
         101,
+        102,
+        103,
         102
       ],
-      "frames": 2,
-      "fps": 3,
+      "frames": 4,
+      "fps": 4,
       "loop": true
     },
     "explain": {

@@ -487,8 +487,6 @@ VERBS = {"drink", "eat", "take", "call", "go", "check", "stretch", "study", "sle
 
 
 # Things you might say that earn heart eyes.
-LOVE_WORDS = re.compile(r"\b(?:thanks?|thank you|thx|love you|love it|cute|awesome|good (?:job|boy|bot)|"
-                                      r"you'?re the best|great job|well done|nice one)\b", re.I)
 # How spidey shows each mood Zoro reacts with (backend/jarvis/memes.py MOODS) — its body language for the meme
 MOOD_ANIM = {"happy": "happy", "laughing": "laugh", "excited": "celebrate", "proud": "proud", "love": "love",
              "sad": "sad", "tired": "fatigue", "annoyed": "angry", "confused": "confused", "surprised": "surprised",
@@ -1211,8 +1209,6 @@ class Bot:
             self.react("shake")
             return
         self.react("nod")                                       # got it
-        if LOVE_WORDS.search(text):
-            self.root.after(900, lambda: self.react("love"))     # "thanks spidey!" → heart eyes
         self._ask(text)
 
     def _ask(self, text: str, confirm: bool = False):
@@ -1373,8 +1369,6 @@ class Bot:
                 # Replies to a typed message always show; with the bar open, spoken replies show too. In chat mode
                 # nothing is spoken, so everything shows (reminders, summed-up files…).
                 if self.chat_active or self.bar is not None or self.status.io_mode == "chat":
-                    if not self.chat_reply and not self.alert_text and not (self.action and self.action["name"] == "love"):
-                        self.react("happy")                     # a reply! hearts
                     self.chat_reply.append(str(ev["text"]))
                     if not self.alert_text:
                         reply = " ".join(self.chat_reply[-12:])
@@ -1383,11 +1377,9 @@ class Bot:
                 self.turn_reply = []
                 if not self.chat_active:
                     self.chat_reply = []      # a new spoken turn starts a fresh bubble
-                if LOVE_WORDS.search(str(ev.get("text", ""))):
-                    self.react("love")        # "thank you" → heart eyes
-                elif not self.alert_text:
+                if not self.alert_text:
                     self.poke()
-                    self.react("nod")         # it heard you (the mood and the meme follow the reply)
+                    self.react("nod")
             elif ev.get("type") == "confirm" and not self.alert_text:
                 # JARVIS asked "shall I…?": answer with a button (typing or saying it still works too)
                 if ev.get("prompt"):
@@ -2321,10 +2313,7 @@ class Bot:
         side = 1 if self.ptr[0] >= self.x + self.cx else -1
         self.action = {"name": name, "start": t, "dur": dur, "side": side, **extra}
         after = self.root.after
-        if name == "happy":
-            for i in range(3):
-                after(i * 260, lambda: self.spawn("heart"))
-        elif name == "love":
+        if name == "love":
             for i in range(5):
                 after(i * 300, lambda: self.spawn("heart"))
         elif name == "tilt":
@@ -2909,8 +2898,6 @@ class Bot:
             mode, blush = "happy", True
         if self.sleepy and not mode:
             mode = "sleepy"
-        if state == "speaking" and not self.action:
-            lift += 1.4 * s * abs(math.sin(t * 7.5))             # bobs along while talking
         if f["raw_tilt"]:
             self.tilt_now = tilt                                 # spins follow the curve exactly
         else:

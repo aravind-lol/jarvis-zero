@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,8 +25,8 @@ YS = (7, 141, 274, 409, 529, 652, 772, 883, 994, 1115, 1246)
 # action at a time; persistent states use steady poses to avoid visual flicker.
 SEQUENCES = {
     "idle": ([1], 1), "idle_l": ([7], 1), "idle_r": ([8], 1), "blink": ([2], 1),
-    "listen": ([48], 1), "think": ([31], 1), "talk": ([101, 102], 3),
-    "headset": ([101, 102], 3), "explain": ([40, 41], 2), "cheer": ([67], 1),
+    "listen": ([48], 1), "think": ([31], 1), "talk": ([101, 102, 103, 102], 4),
+    "headset": ([101, 102, 103, 102], 4), "explain": ([40, 41], 2), "cheer": ([67], 1),
     "happy": ([17, 19], 3), "love": ([55], 1), "wink": ([60], 1),
     "sleepy": ([73], 1), "surprised": ([67], 1), "sad": ([68], 1),
     "dizzy": ([72], 1), "yawn": ([71], 1), "celebrate": ([51, 53, 54, 55, 80], 4),
@@ -93,8 +93,18 @@ def extract(sheet: Image.Image, number: int) -> Image.Image:
 
 
 def generated_speech(filename: str) -> Image.Image:
-    figure = Image.open(GENERATED / filename).convert("RGBA")
-    bounds = figure.getchannel("A").getbbox()
+    # Every speech frame uses the same body pixels, bounds and scale. Only a
+    # feathered mouth region comes from the generated expression variant.
+    base = Image.open(GENERATED / "talk_small.png").convert("RGBA")
+    figure = base.copy()
+    if filename != "talk_small.png":
+        variant = Image.open(GENERATED / filename).convert("RGBA")
+        if variant.size != base.size:
+            raise ValueError(f"Speech frame {filename} has a different canvas")
+        mask = Image.new("L", base.size)
+        ImageDraw.Draw(mask).ellipse((580, 442, 682, 511), fill=255)
+        figure.paste(variant, (0, 0), mask.filter(ImageFilter.GaussianBlur(5)))
+    bounds = base.getchannel("A").getbbox()
     if bounds is None:
         raise ValueError(f"Speech frame {filename} is empty")
     figure = figure.crop(bounds)
@@ -114,7 +124,8 @@ def main() -> None:
     for number in range(1, 101):
         row, col = divmod(number - 1, 10)
         atlas.alpha_composite(extract(sheet, number), (col * CELL[0], row * CELL[1]))
-    for number, filename in ((101, "talk_small.png"), (102, "talk_open.png")):
+    for number, filename in ((101, "talk_closed.png"), (102, "talk_small.png"),
+                             (103, "talk_open.png")):
         atlas.alpha_composite(generated_speech(filename), ((number - 101) * CELL[0], 10 * CELL[1]))
     OUT.mkdir(parents=True, exist_ok=True)
     atlas.save(OUT / "atlas.png", optimize=True)
@@ -122,7 +133,7 @@ def main() -> None:
                       "situation": next(label for lo, hi, label in SITUATIONS if lo <= n <= hi)}
              for n in range(1, 101)}
     poses.update({str(n): {"row": 10, "column": n - 101, "situation": "speaking"}
-                  for n in (101, 102)})
+                  for n in (101, 102, 103)})
     actions = {name: {"poses": ids, "frames": len(ids), "fps": fps, "loop": name in LOOPING}
                for name, (ids, fps) in SEQUENCES.items()}
     index = {"atlas": "atlas.png", "fps": 8, "scale": 1.0, "clip": [0, 0, *CELL],

@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 from scripts.bot_overlay import Bot
 
@@ -16,7 +16,7 @@ def test_action_atlas_has_isolated_poses_and_valid_timings():
     with Image.open(ROOT / "assets/pet/frames" / index["atlas"]) as atlas:
         width, height = index["clip"][2:]
         assert atlas.size == (width * 10, height * 11)
-        assert len(index["poses"]) == 102
+        assert len(index["poses"]) == 103
         for pose in index["poses"].values():
             x, y = pose["column"] * width, pose["row"] * height
             frame = atlas.crop((x, y, x + width, y + height))
@@ -26,9 +26,16 @@ def test_action_atlas_has_isolated_poses_and_valid_timings():
         for name, action in index["strips"].items():
             assert action["frames"] == len(action["poses"]) and action["fps"] > 0, name
             assert all(str(n) in index["poses"] for n in action["poses"]), name
-        assert {n for action in index["strips"].values() for n in action["poses"]} == set(range(1, 103))
-        assert index["strips"]["talk"]["poses"] == [101, 102]
-        assert index["strips"]["headset"]["poses"] == [101, 102]
+        assert {n for action in index["strips"].values() for n in action["poses"]} == set(range(1, 104))
+        assert index["strips"]["talk"]["poses"] == [101, 102, 103, 102]
+        assert index["strips"]["headset"]["poses"] == [101, 102, 103, 102]
+        speech = [atlas.crop((i * width, 10 * height, (i + 1) * width, 11 * height))
+                  for i in range(3)]
+        assert len({frame.getbbox() for frame in speech}) == 1
+        for frame in (speech[0], speech[2]):
+            difference = ImageChops.difference(speech[1], frame).getbbox()
+            assert difference and 75 <= difference[0] < difference[2] <= 105
+            assert 70 <= difference[1] < difference[3] <= 95
 
 
 def test_task_state_preempts_gesture():
