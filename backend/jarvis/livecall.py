@@ -30,6 +30,7 @@ GOODBYE_S = 4.0
 STATUS_EVERY_S = 30.0
 IDLE_MINUTES = 5                # the call_idle_minutes setting
 PERSONA: list[str] = []         # the personality lines (persona.voice_lines), set from the settings by server.py
+HOLD_MAX_S = 120                  # a talk key "held" longer than this is taken as let go (its release went missing)
 TALK_HOLD = False                 # the call_talk setting: the voice listens only while the talk key is held (set at start-up, server.py)
 FRIEND = True                  # the companion manner, memory and friendly greeting (the friend setting; set at start-up)
 MEMORY_LINES: list[str] = []      # what the voice remembers about the user; set just before each call's token is minted (server.py)
@@ -146,7 +147,7 @@ def live_name() -> str:
     return name if re.fullmatch(r"[A-Za-z][\w -]{0,30}", name) else "Spidey"
 
 
-def live_setup(model: str = LIVE_MODEL, voice: str | None = None) -> dict:
+def live_setup(model: str = LIVE_MODEL, voice: str | None = None, hold: bool | None = None) -> dict:
     """The session Gemini is locked to, whatever the page sends (BidiGenerateContentSetup)."""
     return {
         "model": f"models/{model}",
@@ -163,7 +164,8 @@ def live_setup(model: str = LIVE_MODEL, voice: str | None = None) -> dict:
                            "required": ["request"]},
             "behavior": "NON_BLOCKING",
         }, *([REMEMBER_TOOL] if FRIEND else [])]}],
-        **({"realtimeInputConfig": {"automaticActivityDetection": {"disabled": True}}} if TALK_HOLD else {}),   # turns end when the key is let go
+        **({"realtimeInputConfig": {"automaticActivityDetection": {"disabled": True}}}
+           if (TALK_HOLD if hold is None else hold) else {}),   # turns end when the key is let go
         "inputAudioTranscription": {},
         "outputAudioTranscription": {},
         "contextWindowCompression": {"slidingWindow": {}},   # audio-only sessions stop at 15 minutes without it
@@ -175,11 +177,12 @@ def field_mask(setup: dict) -> str:
                     for k, v in setup.items() for i in (v if isinstance(v, dict) and v else [None]))
 
 
-async def live_token(key: str, client: httpx.AsyncClient | None = None, attempts: int = 3, stagger: float = 1.5) -> dict:
+async def live_token(key: str, client: httpx.AsyncClient | None = None, attempts: int = 3, stagger: float = 1.5,
+                     hold: bool | None = None) -> dict:
     """A single-use token for the call window, so the Gemini key itself never reaches a page. This network's connections
     to Google sometimes stall for many seconds, so a backup request starts every `stagger` seconds until one answers, and
     the first answer wins (the spare tokens are never used)."""
-    setup = live_setup()
+    setup = live_setup(hold=hold)
     now = datetime.datetime.now(datetime.timezone.utc)
 
     def stamp(sec: int) -> str:
@@ -248,6 +251,7 @@ class LiveCall:
     (Spidey's rules first, then the brain) and returns the reply."""
 
     open = False           # continuous listening is on (Ctrl+Windows)
+    hold = False           # hold-to-talk call (set per call in __init__)
     released_at = 0.0      # when the talk key was last let go (hold-to-talk); 0 when not waiting for an answer
 
     def __init__(self, handle: Callable[[str], Awaitable[str]], on_end: Callable[[], None]):
@@ -269,6 +273,8 @@ class LiveCall:
         self.open = False                             # continuous listening (Ctrl+Windows): the page hears you without the key
         self.lines: list[tuple[str, str]] = []        # (who, text) of this call, kept for the companion memory
         self.on_remember: Callable[[str], None] | None = None   # the voice chose to remember something about the user
+        self.hold = TALK_HOLD                         # hold-to-talk for this whole call, whatever the setting does mid-call
+        self.unmuted_at = 0.0                         # when the talk key went down (a key held too long is let go)
         self.muted = TALK_HOLD                        # hold-to-talk: the mic is shut until the key goes down
         self.released_at = 0.0                        # when the talk key was let go (the voice is about to answer)
         self.voice_speaking = False                   # the voice is talking right now (the bot lip-syncs to it)
@@ -283,6 +289,7 @@ class LiveCall:
 
     def mark(self, what: str) -> None:
         self.marks.append((round(time.monotonic() - self.t0, 2), what))
+        del self.marks[:-2000]                    # a long call keeps its latest steps
 
     def timeline(self) -> str:
         return "\n".join(f"  +{t:6.2f}s  {what}" for t, what in self.marks)
@@ -307,7 +314,8 @@ class LiveCall:
         if self.closed or muted == self.muted:
             return
         self.muted = muted
-        self.released_at = time.monotonic() if muted and TALK_HOLD and not self.open else 0.0
+        self.released_at = time.monotonic() if muted and self.hold and not self.open else 0.0
+        self.unmuted_at = 0.0 if muted else time.monotonic()
         self.queue.append({"type": "mute", "on": muted})
         self.wake.set()
         self._voice(self.voice_speaking)          # the bot's state follows (idle while muted)
@@ -484,3 +492,6 @@ class LiveCall:
                     self.append("thinking", f"Status note, do not announce it: you are still working on it ({took} so far).")
             elif now - self.last_activity >= IDLE_MINUTES * 60:
                 self.on_end()
+            if self.hold and not self.muted and self.unmuted_at and now - self.unmuted_at > HOLD_MAX_S:
+                self.mark("talk key held too long: let go")   # its 'let go' was lost (the key helper died, a hook dropped)
+                self.set_muted(True)

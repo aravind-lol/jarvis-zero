@@ -73,8 +73,7 @@ def build(settings: Settings, mic_factory=None, speaker_factory=None, brain=None
     S.settings = settings
     S.brain = brain or MausBot()                       # the brain: a MausBot bot, through MausBot's Bot API
     cloud = brain is None and mic_factory is None and settings.get("cloud_ai") and groq_key()
-    chat = settings.get("io_mode") == "chat"           # chat mode: no speech models until you switch to voice
-    stt = stt or (LazyWhisperSTT if cloud or chat else WhisperSTT)(settings.get("stt_model"))   # load on need
+    stt = stt or LazyWhisperSTT(settings.get("stt_model"))   # loaded in the background after start-up (or on first use)
     if cloud:
         # Groq's free tier in front, the local speech model behind it (used whenever the cloud can't answer)
         stt = CloudSTT(stt, groq_key(), settings.get("cloud_stt_model"))
@@ -123,8 +122,7 @@ def build(settings: Settings, mic_factory=None, speaker_factory=None, brain=None
                        kind=lambda: getattr(getattr(S.engine, "conversation", None), "reply_kind", "chat"),
                        cues=lambda: settings.get("voice_cues") is not False)
     S.engine = Engine(settings, vad_factory(), stt, S.brain, tts, tools, **kwargs)
-    S.real_audio = mic_factory is None
-    _load_voice_models()
+    S.real_audio = mic_factory is None              # the voice models load in the background once Spidey answers
     S.engine.on_io_mode = lambda mode: threading.Thread(target=lambda: (_load_voice_models(), _warm_voice()),
                                                         daemon=True, name="voice-models").start() if mode == "voice" else None
     tools.summarize = S.engine.conversation.summarize
@@ -164,10 +162,18 @@ def _pomodoro_phase(ev: dict) -> None:
         loop.call_soon_threadsafe(S.engine.conversation.react_moment, ev["moment"])
 
 
+_VOICE_LOAD = threading.Lock()                       # the start-up warm-up, a settings change and a mode switch may overlap
+
+
 def _load_voice_models() -> None:
     """Voice mode only: the pause detector, the wake word and the local voice. Chat mode never loads them."""
     if S.settings.get("io_mode") == "chat":
         return
+    with _VOICE_LOAD:
+        _load_voice_models_now()
+
+
+def _load_voice_models_now() -> None:
     _load_wake_word()
     if S.engine.turn_model is None and getattr(S, "real_audio", False) and S.settings.get("smart_turn") and \
             SmartTurn.PATH.exists():
@@ -175,6 +181,19 @@ def _load_voice_models() -> None:
             S.engine.turn_model = SmartTurn()
         except Exception as exc:                            # broken file: plain pause detection, as before
             S.engine.emit({"type": "error", "message": f"Smart Turn unavailable: {exc}"})
+
+
+def _warm_all() -> None:
+    """After start-up, off the critical path: the pause detector and wake word, the local speech recogniser (voice
+    mode) and the local voice. Spidey answers while these load; until then it uses plain pause detection."""
+    try:
+        _load_voice_models()
+        stt = getattr(S.engine.stt, "local", S.engine.stt)
+        if S.settings.get("io_mode") != "chat" and hasattr(stt, "load"):
+            stt.load()
+    except Exception as exc:                                # noqa: BLE001 — a model that won't load is reported, not fatal
+        S.engine.emit({"type": "error", "message": f"Voice models unavailable: {exc}"})
+    _warm_voice()
 
 
 def _warm_voice() -> None:
@@ -208,8 +227,11 @@ async def lifespan(app: FastAPI):
     await S.engine.start()
     await S.tel.start()
     S.hotkey = S.kill_switch = None
+    # Started with the key helper (scripts/spidey_keys.py): it owns every shortcut in its own small process, so a busy
+    # backend never delays a key on the laptop (Windows waits on a keyboard hook, and drops one that is slow).
+    S.keys_external = os.environ.get("SPIDEY_KEYS") == "helper"
     combos = [c for c in [S.settings.get("listen_hotkey"), "ctrl+alt+space", "ctrl+alt+j", "ctrl+shift+space"] if c]
-    if combos and sys.platform == "win32" and not getattr(S, "no_hotkey", False):
+    if combos and sys.platform == "win32" and not getattr(S, "no_hotkey", False) and not S.keys_external:
         loop = asyncio.get_running_loop()
         S.hotkey = GlobalHotkey(list(dict.fromkeys(combos)), lambda: loop.call_soon_threadsafe(S.engine.listen_once)).start()
         S.engine.emit({"type": "hotkey", "combo": S.hotkey.active, "error": S.hotkey.error})
@@ -223,11 +245,12 @@ async def lifespan(app: FastAPI):
         S.engine.emit({"type": "kill_hotkey", "combo": S.kill_switch.active, "error": S.kill_switch.error,
                        "fallback": S.kill_switch.fallback_used})
     S.call_keys = None
-    if S.settings.get("call_keys") and sys.platform == "win32" and not getattr(S, "no_hotkey", False):
+    if S.settings.get("call_keys") and sys.platform == "win32" and not getattr(S, "no_hotkey", False) \
+            and not S.keys_external:
         S.call_keys = CallKeys(_on_call_talk, _on_call_toggle, _call_keys_active).start()
         S.engine.emit({"type": "call_keys", "active": S.call_keys.active, "error": S.call_keys.error})
     if getattr(S, "real_audio", False):
-        threading.Thread(target=_warm_voice, daemon=True, name="voice-warm").start()
+        threading.Thread(target=_warm_all, daemon=True, name="voice-warm").start()
     if getattr(S, "mausbot_app", None) is not None:
         S.mausbot_app.start_background("Spidey started")    # the brain comes up in the background with Spidey
     if S.settings.get("live_via") == "mausbot" and sys.platform == "win32" and not getattr(S, "no_hotkey", False):
@@ -359,14 +382,15 @@ async def overlay():
     tv = getattr(S.engine.tools, "tv", None) if S.engine.tools else None
     tv_on = bool(tv is not None and tv.hwnd and tv.window())      # cheap: only the remembered window is checked
     return {"cloud": brain, "live": getattr(S, "live", None) is not None or bool(getattr(S, "mb_call_on", False)),
-            "live_name": os.environ.get("LIVE_CALL_NAME") or "Jarvis",
+            "live_name": os.environ.get("LIVE_CALL_NAME") or "Spidey",
             "live_muted": _call_muted(),
             "io_mode": "voice" if S.engine.voice_on() else "chat",
             "killed": S.gate.killed.is_set(), "kill_hotkey": getattr(getattr(S, "kill_switch", None), "active", None),
             "looking": _looking(), "screen_reading": S.settings.get("screen_reading") is not False,
             "typing": (getattr(S.engine.conversation, "typing", None) or {}).get("where") or "",
             "tv": {"on": tv_on, "title": tv.showing.get("title", "") if tv_on else ""},
-            "memes": S.settings.get("memes") is not False, "companion": S.settings.get("companion") is not False,
+            "memes": S.settings.get("memes") is not False, "companion": S.settings.get("companion") is not False and S.settings.get("spidey_mode") == "free",
+            "spidey_mode": S.settings.get("spidey_mode") or "logged",
             "pomodoro": S.engine.tools.pomodoro.status() if S.engine.tools else None,
             "cloud_reason": "" if brain else (app_state if app_state not in (None, "ready") else S.brain.last_state), "media": {"playing": playing,
                                                                   "title": getattr(edge, "playing_title", "") if playing else ""}}
@@ -390,8 +414,8 @@ async def react(body: ReactIn):
     from .memes import MOMENTS
     if body.moment not in MOMENTS:
         raise HTTPException(400, "unknown moment")
-    if S.settings.get("companion") is False:
-        return {"ok": False, "reason": "companion off"}
+    if S.settings.get("companion") is False or S.settings.get("spidey_mode") != "free":
+        return {"ok": False, "reason": "companion off"}       # logged mode: Spidey never speaks up on its own
     return {"ok": S.engine.conversation.react_moment(body.moment)}
 
 
@@ -437,6 +461,7 @@ _RANGES = {"smart_turn_max_ms": (500, 6000), "followup_s": (0, 600), "followup_m
            "max_utterance_s": (2, 120), "speaking_rate": (0.5, 2.0),
            "edge_debug_port": (0, 65535), "call_idle_minutes": (1, 60)}
 _CHOICES = {"io_mode": {"chat", "voice"}, "live_via": {"spidey", "mausbot"}, "call_talk": {"hold", "open"},
+            "spidey_mode": {"free", "logged"},
             "persona": {"butler", "friend", "chief", "spark"}, "reply_length": {"short", "normal", "detailed"},
             "live_voice": {"Charon", "Puck", "Kore", "Aoede", "Fenrir", "Leda", "Orus", "Zephyr"},
             "app_access": {"list", "any"},
@@ -646,6 +671,9 @@ def _validate_settings(ch: dict) -> None:
 
 @app.patch("/api/settings", dependencies=[Depends(auth)])
 async def patch_settings(body: SettingsIn):
+    if body.changes.get("spidey_mode") in ("free", "logged"):   # the mode carries how Spidey listens
+        body.changes = {**body.changes, "activation": "wake_word",
+                        "mode": "hands_free" if body.changes["spidey_mode"] == "free" else "push_to_talk"}
     await asyncio.to_thread(_validate_settings, body.changes)
     direct, protected = _split_protected(body.changes)
     try:
@@ -680,6 +708,10 @@ async def patch_settings(body: SettingsIn):
         S.engine.sync_io_mode()                             # chat: mic + speaker off; voice: on (models load behind)
     if {"mode", "activation", "wake_engine"} & set(ch):
         await asyncio.to_thread(_load_voice_models)
+    if "spidey_mode" in ch and S.engine.voice_on() and getattr(S, "live", None) is None:
+        # free: listens for its name all the time (on this laptop); logged: the mic only opens when you ask
+        S.engine.start_listening() if ch["spidey_mode"] == "free" else S.engine.stop_listening()
+        S.engine.emit({"type": "spidey_mode", "mode": ch["spidey_mode"]})
     if "output_device" in ch:
         S.engine.speaker.close()
         S.engine.speaker = S.engine._make_speaker()
@@ -715,6 +747,52 @@ async def persona_catalogue():
 async def voices():
     return {"voices": available_voices()}
 
+
+
+@app.post("/api/friend/forget", dependencies=[Depends(auth)])
+async def friend_forget():
+    """Clears what the call's voice remembers about you (facts and the last conversation)."""
+    await asyncio.to_thread(S.friend.forget)
+    return {"ok": True, "facts": 0}
+
+
+@app.get("/api/keys/state", dependencies=[Depends(auth)])
+async def keys_state():
+    """For the key helper: whether it should hold the keys, which chords, and whether the call keys act right now."""
+    return {"external": bool(getattr(S, "keys_external", False)), "call": _call_keys_active(),
+            "listen_hotkey": S.settings.get("listen_hotkey") or "", "kill_hotkey": S.settings.get("kill_hotkey") or "",
+            "call_keys": bool(S.settings.get("call_keys"))}
+
+
+@app.post("/api/keys/{action}", dependencies=[Depends(auth)])
+async def keys_action(action: str, request: Request):
+    """A shortcut pressed, reported by the key helper (scripts/spidey_keys.py); the same actions the in-process keys do."""
+    if action == "listen":
+        S.engine.listen_once()
+    elif action == "kill":
+        S.gate.kill()                               # the latch first
+        S.engine.kill()
+        if _call_any_on():
+            await _call_mute("silence")
+    elif action in ("talk_down", "talk_up"):
+        down = action == "talk_down"
+        if (down and _call_keys_active()) or (not down and _call_any_on()):   # a let-go always shuts the mic
+            await _call_mute("press" if down else "release")
+    elif action == "toggle":
+        if _call_keys_active():
+            await _call_mute("mutetoggle")
+    elif action == "report":                        # which chords the helper holds, for the dashboard's status
+        try:
+            body = await request.json()
+        except ValueError:
+            raise HTTPException(400, "bad report")
+        body = body if isinstance(body, dict) else {}
+        for kind in ("hotkey", "kill_hotkey", "call_keys"):
+            if isinstance(body.get(kind), dict):
+                S.engine.emit({"type": kind, **{k: v for k, v in body[kind].items() if k in ("combo", "active", "error", "fallback")}})
+    else:
+        raise HTTPException(404, "unknown key")
+    return {"ok": True}
 
 
 @app.post("/api/listen/start", dependencies=[Depends(auth)])
@@ -1064,7 +1142,7 @@ CALL_SCRIPT = Path(__file__).with_name("mausbot_call.ps1")
 def _mausbot_call_script(action: str, bot: str = "") -> dict:
     """Presses MausBot's own call buttons ('Live call with <bot>', 'Hang up', 'Mute') or reads the call's state,
     through one mausbot_call.ps1 kept running, so a press doesn't wait for PowerShell to start."""
-    bot = bot or os.environ.get("LIVE_CALL_NAME") or "Jarvis"
+    bot = bot or os.environ.get("LIVE_CALL_NAME") or "Spidey"
     driver = getattr(S, "mb_driver", None)
     if driver is None or driver.bot != bot:
         if driver is not None:
@@ -1123,17 +1201,27 @@ async def _call_mute(action: str) -> None:
     """Mute, unmute or flip the call's microphone, and keep Spidey's view of it in step."""
     live = getattr(S, "live", None)
     if live is not None:                            # Spidey's own call: the hidden window's microphone is told
-        from . import livecall as lc
-        if action == "mutetoggle" and lc.TALK_HOLD:  # Ctrl+Windows: continuous listening on / off; Ctrl+Q is untouched
-            live.set_open(not live.open)
-        elif action == "silence":                    # the kill switch: nothing listens any more
-            live.set_muted(True)
-            live.set_open(False)
+        if action == "silence":                      # the kill switch: the call ends, nothing listens or speaks
+            _live_end()
+            return
+        if live.hold:
+            # press / release: the talk key (Ctrl+Q). mutetoggle: Ctrl+Windows, continuous listening on / off.
+            # unmute / mute (the dashboard and the call window's button): continuous listening on, or nothing listening.
+            if action in ("press", "release"):
+                live.set_muted(action == "release")
+            elif action == "mutetoggle":
+                live.set_open(not live.open)
+            elif action == "unmute":
+                live.set_open(True)
+            else:
+                live.set_muted(True)
+                live.set_open(False)
         else:
-            live.set_muted({"mute": True, "unmute": False}.get(action, not live.muted))
+            live.set_muted({"mute": True, "release": True, "unmute": False, "press": False}.get(action, not live.muted))
         S.engine.emit({"type": "live", "on": True, "muted": _call_muted(), "open": live.open})
         return
-    out = await asyncio.to_thread(_mausbot_call_script, "mute" if action == "silence" else action)
+    action = {"silence": "mute", "release": "mute", "press": "unmute"}.get(action, action)
+    out = await asyncio.to_thread(_mausbot_call_script, action)
     if out.get("error"):
         S.engine.emit({"type": "error", "message": f"MausBot call: {out['error']}"})
         return
@@ -1194,7 +1282,7 @@ def _on_call_talk(down: bool) -> None:
         return
     if not down and not _call_any_on():
         return
-    _run_now(_call_mute("unmute" if down else "mute"))
+    _run_now(_call_mute("press" if down else "release"))
 
 
 def _on_call_toggle() -> None:
@@ -1239,7 +1327,7 @@ def _call_off_now() -> None:
 async def _call_feed_loop() -> None:
     """MausBot's call followed through its message store: captions over Spidey as it goes, a call started in
     MausBot itself picked up, and the end noticed the moment MausBot saves the call record."""
-    feed = S.mb_feed = CallFeed(os.environ.get("LIVE_CALL_NAME") or "Jarvis")
+    feed = S.mb_feed = CallFeed(os.environ.get("LIVE_CALL_NAME") or "Spidey")
     try:
         while True:
             await asyncio.sleep(0.15)                 # a tiny indexed query: captions within 0.15 s
@@ -1266,7 +1354,7 @@ def _coalesce(events: list) -> list:
 
 
 def _on_call_event(ev) -> None:
-    name = os.environ.get("LIVE_CALL_NAME") or "Jarvis"
+    name = os.environ.get("LIVE_CALL_NAME") or "Spidey"
     if ev.kind == "ended":
         _call_off_now()
         return
@@ -1322,7 +1410,7 @@ async def _live_switch(on: bool) -> str:
 
 def _on_live_caption(who: str, text: str) -> None:
     """What was said on Spidey's own call, over the floating bot as it goes."""
-    name = os.environ.get("LIVE_CALL_NAME") or "Jarvis"
+    name = os.environ.get("LIVE_CALL_NAME") or "Spidey"
     S.engine.emit({"type": "call_caption", "who": "you" if who == "you" else name, "text": text[:1200]})
 
 
@@ -1333,9 +1421,10 @@ def _on_live_voice(speaking: bool) -> None:
 
 async def _mint_token(call: LiveCall) -> dict:
     from . import livecall as lc
-    lc.MEMORY_LINES = S.friend.context_lines() if lc.FRIEND else []   # read by live_setup() as the token is made
-    token = {**await live_token(gemini_key()), "session": call.id, "talk": "hold" if lc.TALK_HOLD else "open",
-             "greet": S.friend.greeting() if lc.FRIEND else ""}
+    share = lc.FRIEND and S.settings.get("memory_to_voice") is True    # off by default: what it remembers stays here
+    lc.MEMORY_LINES = S.friend.context_lines() if share else []      # read by live_setup() as the token is made
+    token = {**await live_token(gemini_key(), hold=call.hold), "session": call.id, "talk": "hold" if call.hold else "open",
+             "greet": S.friend.greeting(use_memory=share) if lc.FRIEND else ""}
     call.mark("token received from Google")
     return token
 
@@ -1356,6 +1445,8 @@ def _live_end() -> None:
     except OSError:
         pass
     S.engine.say_hook = None
+    if S.settings.get("spidey_mode") == "free" and S.engine.voice_on() and not _killed():
+        S.engine.start_listening()                  # free mode: back to listening for its name after the call
     S.engine.emit({"type": "live", "on": False})
     S.engine.emit({"type": "state", "state": "idle"})
     threading.Thread(target=_close_call_window, args=(3.0,), daemon=True, name="call-window").start()
@@ -1473,7 +1564,7 @@ async def call_state():
     return {"on": S.live is not None or bool(getattr(S, "mb_call_on", False)),
             "pending": bool(getattr(S, "mb_call_pending", False)),
             "muted": _call_muted(),
-            "name": os.environ.get("LIVE_CALL_NAME") or "Jarvis", "via": S.settings.get("live_via") or "spidey"}
+            "name": os.environ.get("LIVE_CALL_NAME") or "Spidey", "via": S.settings.get("live_via") or "spidey"}
 
 
 class MuteBody(BaseModel):

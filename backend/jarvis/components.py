@@ -162,10 +162,13 @@ class LazyWhisperSTT:
         self._stt: WhisperSTT | None = None
         self._lock = threading.Lock()                       # the mic and a phone call may both need it at once
 
-    def transcribe(self, pcm16k: np.ndarray, hint: str = "") -> Transcript:
+    def load(self) -> None:
         with self._lock:
             if self._stt is None:
                 self._stt = WhisperSTT(self.model_name, self.threads)
+
+    def transcribe(self, pcm16k: np.ndarray, hint: str = "") -> Transcript:
+        self.load()
         return self._stt.transcribe(pcm16k, hint)
 
 

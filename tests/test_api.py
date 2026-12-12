@@ -136,3 +136,39 @@ def test_personality_settings_are_checked(client):
         assert patch(bad).status_code == 400, bad
     patch({"persona": "butler", "reply_length": "short", "live_voice": "Charon", "address_as": "", "persona_notes": "",
            "call_idle_minutes": 5, "live_via": "spidey"})
+
+
+def test_free_and_logged_modes_set_how_spidey_listens(client):
+    h = {"x-jarvis-token": "s3cret"}
+    assert client.get("/api/settings", headers=h).json()["spidey_mode"] == "logged"     # nothing happens unprompted
+    assert client.get("/api/overlay", headers=h).json()["companion"] is False
+    r = client.patch("/api/settings", json={"changes": {"spidey_mode": "free"}}, headers=h)
+    assert r.status_code == 200
+    s = client.get("/api/settings", headers=h).json()
+    assert s["spidey_mode"] == "free" and s["mode"] == "hands_free" and s["activation"] == "wake_word"
+    o = client.get("/api/overlay", headers=h).json()
+    assert o["spidey_mode"] == "free" and o["companion"] is True
+    client.patch("/api/settings", json={"changes": {"spidey_mode": "logged"}}, headers=h)
+    assert client.get("/api/settings", headers=h).json()["mode"] == "push_to_talk"
+    assert client.patch("/api/settings", json={"changes": {"spidey_mode": "wild"}}, headers=h).status_code == 400
+
+
+def test_the_key_helper_endpoints(client, monkeypatch):
+    monkeypatch.setenv("JARVIS_API_TOKEN", "s3cret")
+    h = {"x-jarvis-token": "s3cret"}
+    assert client.get("/api/keys/state").status_code == 401                            # the token is required
+    assert client.post("/api/keys/kill").status_code == 401
+    st = client.get("/api/keys/state", headers=h).json()
+    assert st["external"] is False and st["call"] is False                             # tests start without the helper
+    heard = []
+    monkeypatch.setattr(server.S.engine, "listen_once", lambda: heard.append("listen"))
+    assert client.post("/api/keys/listen", headers=h).json() == {"ok": True} and heard == ["listen"]
+    assert client.post("/api/keys/talk_down", headers=h).status_code == 200            # no call: nothing happens
+    assert client.post("/api/keys/report", json={"hotkey": {"combo": "ctrl+alt+j", "error": ""}}, headers=h).status_code == 200
+    assert client.post("/api/keys/nonsense", headers=h).status_code == 404
+    assert client.post("/api/keys/report", content=b"not json", headers=h).status_code == 400
+    assert client.post("/api/friend/forget").status_code == 401
+    assert client.post("/api/friend/forget", headers=h).json() == {"ok": True, "facts": 0}
+    client.post("/api/keys/kill", headers=h)
+    assert server.S.gate.killed.is_set()
+    server.S.gate.killed.clear()                                   # later tests share the gate: leave it as found

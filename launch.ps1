@@ -7,13 +7,14 @@ function Test-Port($port) {
   [bool](Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)
 }
 
+$started = $false
 if (-not (Test-Port 8600)) {
   New-Item -ItemType Directory -Force "$Root\data" | Out-Null
+  $env:SPIDEY_KEYS = "helper"    # the key helper (scripts\spidey_keys.py) owns every shortcut, outside the busy backend
   Start-Process -FilePath "$Root\.venv\Scripts\python.exe" -ArgumentList "-m", "jarvis" `
     -WorkingDirectory "$Root\backend" -WindowStyle Hidden `
     -RedirectStandardOutput "$Root\data\server.log" -RedirectStandardError "$Root\data\server.err.log"
-  # Wait up to 30 s for the backend to load its models.
-  for ($i = 0; $i -lt 60 -and -not (Test-Port 8600); $i++) { Start-Sleep -Milliseconds 500 }
+  $started = $true      # the floating bot starts right away, alongside it; it shows "starting" until the backend answers
 }
 
 # JARVIS only obeys requests that carry its secret token (from .env), so other programs and websites can't command it.
@@ -30,6 +31,12 @@ if (-not $botRunning) {   # its errors go to data\overlay.err.log, so a vanished
 } else {
   try { Invoke-RestMethod -Method Post -Uri "$Url/api/overlay/panel" -Headers $Headers -TimeoutSec 5 | Out-Null } catch { }
 }
+
+# Spidey's keyboard: its own small process (it ends by itself when Spidey stops; a second copy exits at once).
+Start-Process -FilePath "$Root\.venv\Scripts\pythonw.exe" -ArgumentList "`"$Root\scripts\spidey_keys.py`"" -WorkingDirectory $Root
+
+# The panel request and the mic need the backend: wait for it only now (up to 30 s), after the bot is already up.
+if ($started) { for ($i = 0; $i -lt 150 -and -not (Test-Port 8600); $i++) { Start-Sleep -Milliseconds 200 } }
 
 # Hands-free voice mode listens all the time, so switch the mic on (push-to-talk and chat mode don't need it).
 $S = try { Get-Content "$Root\data\settings.json" -Raw -ErrorAction Stop | ConvertFrom-Json } catch { $null }

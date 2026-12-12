@@ -104,6 +104,9 @@ CONFETTI = ["#ff4f86", "#ffd166", "#7bdff2", "#b2f7a1", "#ffffff", "#c9a7ff"]
 
 # Costumes (right-click → Costume): mask shading deep → mid → light, web lines, outline, and a mouth that shows up on it.
 COSTUMES = {
+    # the design reference's jumping spider, played from frames recorded by scripts/pet_frames.py (smooth edges)
+    "spider": {"label": "Zoro", "frames": True, "deep": (20, 22, 28), "mid": (62, 69, 88), "light": (106, 115, 144),
+               "web": (255, 138, 61), "rim": (21, 23, 28), "mouth": "#ffb27a"},
     "classic": {"label": "Classic", "deep": DEEP, "mid": MID, "light": LIGHT, "web": WEB, "rim": RIM, "mouth": MOUTH},
     "black": {"label": "Black suit", "deep": (4, 4, 8), "mid": (30, 32, 40), "light": (92, 96, 112), "web": (52, 54, 64),
               "rim": (0, 0, 2), "mouth": "#e9edf5"},
@@ -112,6 +115,77 @@ COSTUMES = {
     "iron": {"label": "Iron Spider", "deep": (84, 6, 12), "mid": (176, 18, 28), "light": (255, 96, 84),
              "web": (236, 184, 64), "rim": (40, 6, 4), "mouth": MOUTH},
 }
+
+PET_DIR = Path(__file__).resolve().parents[1] / "assets" / "pet" / "frames"
+DEFAULT_COSTUME = "spider" if (PET_DIR / "index.json").exists() else "classic"
+
+
+class PetFrames:
+    """The jumping spider's frames (assets/pet/frames: one strip per move, recorded from assets/pet/spidey.html, the
+    design reference's own SVG). Strips load when first used, are scaled once to the screen, and each frame is laid on
+    the see-through colour with its soft edges kept, so the outline is smooth. Squash and tilt come from the bot's own
+    moves, exactly as they did for the sphere."""
+
+    LRU = 360
+
+    def __init__(self, k: float):
+        from collections import OrderedDict
+        idx = json.loads((PET_DIR / "index.json").read_text(encoding="utf-8"))
+        self.k, self.fps, self.stored = k, idx["fps"], idx.get("scale", 1.0)
+        _, _, cw, ch = idx["clip"]
+        self.w, self.h = round(cw * k), round(ch * k)
+        self.feet = idx["feet_y"] * k                            # soles, from the top of a frame
+        hx, hy, hr = idx["head"]
+        self.head = (hx * k, hy * k, hr * k)                     # head centre and radius inside a frame
+        self.counts = {n: v["frames"] for n, v in idx["strips"].items()}
+        self.strips: dict = {}
+        self.cache: "OrderedDict" = OrderedDict()
+        self.key_rgb = tuple(int(KEY[i:i + 2], 16) for i in (1, 3, 5))
+
+    def frames(self, name: str) -> list:
+        f = self.strips.get(name)
+        if f is None:
+            from PIL import Image
+            sheet = Image.open(PET_DIR / f"{name}.png").convert("RGBA")
+            n = self.counts[name]
+            fw = sheet.width // n
+            f = self.strips[name] = [sheet.crop((i * fw, 0, (i + 1) * fw, sheet.height)).resize((self.w, self.h), Image.LANCZOS)
+                                     for i in range(n)]
+        return f
+
+    def warm(self) -> bool:
+        """Loads one strip not yet loaded (from the frame loop, so the first use of a move never stutters)."""
+        for name in self.counts:
+            if name not in self.strips:
+                self.frames(name)
+                return True
+        return False
+
+    def image(self, name: str, t: float, sy: float = 1.0, tilt: float = 0.0):
+        from PIL import Image, ImageTk
+        frames = self.frames(name)
+        i = int(t * self.fps) % len(frames)
+        sy, tilt = round(sy, 2), int(round(tilt / 3) * 3) % 360
+        key = (name, i, sy, tilt)
+        hit = self.cache.get(key)
+        if hit is not None:
+            self.cache.move_to_end(key)
+            return hit
+        fr = frames[i]
+        if sy != 1.0:
+            fr = fr.resize((max(2, round(self.w / math.sqrt(sy))), max(2, round(self.h * sy))), Image.BICUBIC)
+        if tilt:
+            fr = fr.rotate(-tilt, resample=Image.BICUBIC, expand=True)    # the bot's tilt is clockwise
+        out = Image.new("RGB", fr.size, self.key_rgb)
+        alpha = fr.getchannel("A")
+        out.paste(fr.convert("RGB"), (0, 0), alpha)                      # soft edges blend into the near-black key
+        out.paste(self.key_rgb, (0, 0), alpha.point(lambda a: 255 if a < 28 else 0))   # only the clear part is see-through
+        photo = ImageTk.PhotoImage(out)
+        self.cache[key] = photo
+        if len(self.cache) > self.LRU:
+            self.cache.popitem(last=False)
+        return photo
+
 
 ICON_FONT = "Segoe Fluent Icons"   # Windows 11 (Segoe MDL2 Assets on Windows 10 has the same glyphs)
 GLYPH = {"mic": "", "think": "", "speak": "", "cloud": "", "local": "",
@@ -415,7 +489,7 @@ class Link(threading.Thread):
         self.token = _token()
         self.events: queue.Queue = queue.Queue()      # transcripts and send errors, handled on the Tk thread
         self.cloud_reason = ""                        # why not: "starting" while MausBot comes up in the background
-        self.live, self.live_name = False, "Jarvis"   # a live call is on (Spidey's or MausBot's own), and with whom
+        self.live, self.live_name = False, "Spidey"   # a live call is on (Spidey's or MausBot's own), and with whom
         self.live_muted = False                       # the call's microphone is muted (Ctrl+Q let go, or Ctrl+Windows)
         self.cloud: bool | None = None                # JARVIS's brain, MausBot: answering (True), not reachable (False), unknown
         self.edge_media: dict = {}                    # what JARVIS's Edge is playing: {"playing", "title"}
@@ -429,6 +503,7 @@ class Link(threading.Thread):
         self.tv_on = False                            # the mini TV window is showing (the right-click toggle)
         self.memes_on = True                          # a meme pops up beside spidey after each reply
         self.companion = True                         # break nudges, "go to sleep", the morning hello
+        self.spidey_mode = "logged"                   # free: wanders and speaks up on its own; logged: stays put
         self.pomodoro: dict = {}                      # study mode: {"phase", "round", "ends_at", …} ({} = off)
         self.research: dict = {}                      # research mode: {"on", "n", "of", "where", "goal"} ({} = off)
         self.task: dict = {}                          # a multi-step job or a web task: {"on", "n", "of", "step"} ({} = off)
@@ -521,7 +596,7 @@ class Link(threading.Thread):
                         info = json.loads(r.read())
                     self.cloud, self.edge_media = bool(info.get("cloud")), info.get("media") or {}
                     self.cloud_reason = str(info.get("cloud_reason") or "")
-                    self.live, self.live_name = bool(info.get("live")), str(info.get("live_name") or "Jarvis")
+                    self.live, self.live_name = bool(info.get("live")), str(info.get("live_name") or "Spidey")
                     self.live_muted = bool(info.get("live_muted"))
                     self.io_mode = info.get("io_mode", self.io_mode)
                     self.killed = bool(info.get("killed", self.killed))
@@ -532,6 +607,7 @@ class Link(threading.Thread):
                     self.tv_on = bool(tv.get("on")) if isinstance(tv, dict) else False
                     self.memes_on = bool(info.get("memes", self.memes_on))
                     self.companion = bool(info.get("companion", self.companion))
+                    self.spidey_mode = str(info.get("spidey_mode") or self.spidey_mode)
                     pomo = info.get("pomodoro")
                     self.pomodoro = pomo if isinstance(pomo, dict) else {}
                     look = info.get("looking")
@@ -569,8 +645,10 @@ class Bot:
             self.s = 1.0
         self.d = int(SIZE * self.s)
         self.dw = math.ceil(self.d * EGG_W * 1.03)                       # egg image width (it's taller than wide)
-        self.head_room = int(22 * self.s)                                  # space above for hearts, sparkles, z's
-        self.w, self.h = self.dw + int(24 * self.s), self.d + int(34 * self.s) + self.head_room
+        self.head_room = int(36 * self.s)                                  # space above for hearts, sparkles, z's (and a hop)
+        self.pet_k = self.d * 1.12 / 120                                   # the spider's head about the sphere's size
+        self.w = max(self.dw + int(24 * self.s), math.ceil(176 * self.pet_k) + int(10 * self.s))
+        self.h = self.d + int(34 * self.s) + self.head_room
         self.force_state = force_state
         root.overrideredirect(True)
         root.attributes("-topmost", True)
@@ -579,7 +657,7 @@ class Bot:
         self.c = tk.Canvas(root, width=self.w, height=self.h, bg=KEY, highlightthickness=0, bd=0)
         self.c.pack()
         self.wander = tk.BooleanVar(root, value=True)          # strolls, swings and perches on its own
-        self.costume = tk.StringVar(root, value="classic")      # right-click → Costume
+        self.costume = tk.StringVar(root, value=DEFAULT_COSTUME)  # right-click → Costume
         self.rctrl = tk.BooleanVar(root, value=True)            # tap Right Ctrl on its own: open/close the chat bar
         self.panel = None                                       # JARVIS's small panel (jarvis_panel.Panel)
         self.board = None                                       # the picture board (jarvis_board.Board), made on first use
@@ -651,11 +729,12 @@ class Bot:
                                                  self.screen_var.set(self.status.screen_reading),
                                                  self.tv_var.set(self.status.tv_on),
                                                  self.memes_var.set(self.status.memes_on)))
-        looks = tk.Menu(self.menu, tearoff=0)
-        for key, cos in COSTUMES.items():
-            looks.add_radiobutton(label=cos["label"], value=key, variable=self.costume,
-                                  command=lambda: self.set_costume(self.costume.get()))
-        self.menu.add_cascade(label="Costume", menu=looks)
+        if DEFAULT_COSTUME != "spider":
+            looks = tk.Menu(self.menu, tearoff=0)
+            for key, cos in COSTUMES.items():
+                looks.add_radiobutton(label=cos["label"], value=key, variable=self.costume,
+                                      command=lambda: self.set_costume(self.costume.get()))
+            self.menu.add_cascade(label="Costume", menu=looks)
         self.menu.add_command(label="Full dashboard (browser)", command=self.open_dashboard)
         self.menu.add_command(label="Move back to the corner", command=self._reset_pos)
         self.menu.add_checkbutton(label="Wander around", variable=self.wander, command=self._wander_toggled)
@@ -710,7 +789,8 @@ class Bot:
             p = json.loads(POS_FILE.read_text(encoding="utf-8"))
             self.wander.set(bool(p.get("wander", True)))
             self.rctrl.set(bool(p.get("rctrl", True)))
-            if p.get("costume") in COSTUMES:
+            # the jumping spider became the default look; a saved choice made after that is kept
+            if p.get("costume") in COSTUMES and DEFAULT_COSTUME != "spider":
                 self.costume.set(p["costume"])
             x, y = int(p["x"]), int(p["y"])
             if 0 <= x < self.root.winfo_screenwidth() - 20 and 0 <= y < self.root.winfo_screenheight() - 20:
@@ -723,7 +803,8 @@ class Bot:
         try:
             POS_FILE.parent.mkdir(parents=True, exist_ok=True)
             POS_FILE.write_text(json.dumps({"x": self.home[0], "y": self.home[1], "wander": self.wander.get(),
-                                            "costume": self.costume.get(), "rctrl": self.rctrl.get()}), encoding="utf-8")
+                                            "costume": self.costume.get(), "rctrl": self.rctrl.get(),
+                                            "look_v": 2}), encoding="utf-8")
         except Exception:
             pass
 
@@ -1772,6 +1853,8 @@ class Bot:
         return round(round(sy / 0.03) * 0.03, 2), int(round(tilt / step) * step)
 
     def _sphere(self, sy: float, tilt: float) -> tk.PhotoImage:
+        if getattr(self, "pet", None) is not None:
+            return self.pet.image("idle", 0.0)                 # the spider's first frame (draw() plays the rest)
         k = self._key(sy, tilt)
         img = self.cache.get(k)
         if img is None:
@@ -1799,8 +1882,9 @@ class Bot:
         self.amp = 7 * s                                        # bigger, slower hover = more, evenly spaced 1 px steps
         self.skin = COSTUMES.get(self.costume.get(), COSTUMES["classic"])
         self.cache: dict = {}
+        self.pet = self._make_pet()
         self._sphere(1.0, 0.0)
-        self.warm_list = self._warm_poses()
+        self.warm_list = [] if self.pet else self._warm_poses()
         try:
             import tkinter.font as tkfont
             self.icon_font = ICON_FONT if ICON_FONT in tkfont.families() else "Segoe MDL2 Assets"
@@ -1809,7 +1893,7 @@ class Bot:
         self.i_thread = c.create_line(0, 0, 0, 0, fill=THREAD, width=max(1, round(1.2 * s)), state="hidden")
         self.i_shadow = c.create_oval(0, 0, 0, 0, fill=SHADOW, outline="")
         self.i_ring = c.create_oval(0, 0, 0, 0, outline=GLOW, width=max(2, round(2 * s)), state="hidden")
-        self.i_sphere = c.create_image(self.cx, 0, image=self.cache[self._key(1, 0)], anchor="s")
+        self.i_sphere = c.create_image(self.cx, 0, image=self._sphere(1, 0), anchor="s")
         self.i_blush = [c.create_oval(0, 0, 0, 0, fill=BLUSH, outline="", state="hidden") for _ in range(2)]
         self.i_frame = [c.create_polygon(0, 0, 0, 0, 0, 0, fill=EYE, outline=EYE, smooth=True,
                                          width=max(2, round(2.2 * s))) for _ in range(2)]
@@ -1836,6 +1920,57 @@ class Bot:
         self.tilt_now = 0.0
         self.c.bind("<Enter>", lambda e: self._hover(True))
         self.c.bind("<Leave>", lambda e: self._hover(False))
+        self._pet_items()
+
+    def _make_pet(self):
+        """The frames player when the costume is the jumping spider (and its frames are installed)."""
+        if not self.skin.get("frames"):
+            return None
+        try:
+            return PetFrames(self.pet_k)
+        except Exception as exc:                           # frames missing or unreadable: the sphere, as before
+            print(f"spider frames unavailable: {exc!r}", file=sys.stderr)
+            self.skin = COSTUMES["classic"]
+            return None
+
+    def _pet_items(self):
+        """The spider frames carry their own eyes, mouth and blush: the sphere's painted ones are hidden."""
+        on = self.pet is not None
+        for item in (*self.i_frame, *self.i_lens, *self.i_blush, self.i_mouth, self.i_tongue, self.i_mline):
+            self.c.itemconfigure(item, state="hidden" if on else "normal")
+        if not on:
+            for item in (*self.i_blush, self.i_mouth, self.i_tongue, self.i_mline):
+                self.c.itemconfigure(item, state="hidden")     # the sphere shows these only when it needs them
+        self.c.itemconfigure(self.i_sphere, anchor="center" if on else "s")
+
+    # which recorded move plays for what the bot is doing (its own hops, tilts and spins move the whole body)
+    PET_ACTIONS = {"hop": "happy", "wake": "idle", "land": "idle", "tilt": "idle", "wiggle": "happy", "happy": "happy",
+                   "surprised": "surprised", "spin": "happy", "swing": "wave", "wink": "wink", "shake": "grumpy",
+                   "nod": "happy", "dizzy": "dizzy", "love": "love", "yawn": "yawn", "celebrate": "celebrate",
+                   "blep": "blep", "lick": "blep", "walk": "walk", "swing_to": "wave", "leap": "surprised",
+                   "flinch": "surprised", "shoot": "cheer", "hang": "idle", "peek": "idle"}
+    PET_MODES = {"happy": "happy", "love": "love", "wink": "wink", "sleepy": "sleepy"}
+    PET_STATES = {"listening": "listen", "thinking": "think", "speaking": "talk", "alert": "cheer"}
+
+    def _pet_strip(self, state: str, mode: str, open_: float) -> tuple[str, float]:
+        """(strip, its clock) for this frame."""
+        t = time.monotonic() - self.t0
+        if self.drag and self.moved:
+            return "carry", t
+        if self.fling:
+            return "surprised", t
+        if self.action and self.action["name"] in self.PET_ACTIONS and not (self.sleepy and self.action["name"] == "yawn"):
+            return self.PET_ACTIONS[self.action["name"]], t - self.action["start"]
+        if mode in self.PET_MODES:
+            return self.PET_MODES[mode], t
+        if state == "speaking" and getattr(self.status, "live", False):
+            return "headset", t                                  # on a call: headset on, talking
+        if state in self.PET_STATES:
+            return self.PET_STATES[state], t
+        if open_ < 0.5:
+            return "blink", t
+        lx = self.look[0]
+        return ("idle_l" if lx < -0.03 else "idle_r" if lx > 0.03 else "idle"), t
 
     @staticmethod
     def _warm_poses() -> list:
@@ -1848,13 +1983,17 @@ class Bot:
     # ---- costumes ----
     def set_costume(self, key: str, announce: bool = True):
         """Quick change: a confetti puff and it's in the new suit (poses re-render in the background)."""
+        if DEFAULT_COSTUME == "spider":
+            key = "spider"  # Zoro is the character for every action and interaction.
         if key not in COSTUMES:
             return
         self.costume.set(key)
         self._save_pos()
         self.skin = COSTUMES[key]
         self.cache = {}
-        self.warm_list = self._warm_poses()
+        self.pet = self._make_pet()
+        self._pet_items()
+        self.warm_list = [] if self.pet else self._warm_poses()
         self.c.itemconfigure(self.i_sphere, image=self._sphere(1.0, 0.0))
         self.c.itemconfigure(self.i_mouth, fill=self.skin["mouth"], outline=self.skin["mouth"])
         self.c.itemconfigure(self.i_mline, fill=self.skin["mouth"])
@@ -2682,7 +2821,8 @@ class Bot:
         quiet = state == "idle" and not (self.action or self.alert_text or self.drag or self.fling or self.sleepy
                                          or self.showcase or self.hovered or self.bubble is not None
                                          or self.bar is not None or self.ring is not None)
-        if quiet and self.wander.get() and away < 60 and t > self.next_wander and not self.guiding:
+        if quiet and self.wander.get() and self.status.spidey_mode == "free" and away < 60 and t > self.next_wander \
+                and not self.guiding:
             self.next_wander = t + random.uniform(30, 70)
             self._wander(t)
 
@@ -2879,13 +3019,26 @@ class Bot:
         if self.drag and self.moved:
             hover = 0.0
         bottom = rnd(self.top + self.d + hover * self.amp - lift)
-        img = self._sphere(sy, tilt)
-        if c.itemcget(self.i_sphere, "image") != str(img):
-            c.itemconfigure(self.i_sphere, image=img)
-        c.coords(self.i_sphere, cx, bottom)
-        ksy, ktilt = self._key(sy, tilt)                        # eyes follow the exact pose the image was drawn in
-        ry = r * ksy
-        cy = bottom - ry
+        if self.pet is not None:                                # the jumping spider: stands on the floor, its frame
+            P = self.pet                                        # chosen by what it's doing; hops and tilts move it whole
+            feet = self.h - rnd(6 * s) - lift
+            blinking = t % 4.2 <= 0.16 or f["open"] < 0.5
+            name, clock = self._pet_strip(state, mode, 0.2 if blinking else 1.0)
+            img = P.image(name, clock, sy, tilt)
+            if c.itemcget(self.i_sphere, "image") != str(img):
+                c.itemconfigure(self.i_sphere, image=img)
+            c.coords(self.i_sphere, cx, rnd(feet - P.feet * sy + P.h * sy / 2))   # squashes from the feet
+            ksy, ktilt = self._key(sy, tilt)
+            ry = P.head[2] * sy
+            cy = feet - (P.feet - P.head[1]) * sy
+        else:
+            img = self._sphere(sy, tilt)
+            if c.itemcget(self.i_sphere, "image") != str(img):
+                c.itemconfigure(self.i_sphere, image=img)
+            c.coords(self.i_sphere, cx, bottom)
+            ksy, ktilt = self._key(sy, tilt)                    # eyes follow the exact pose the image was drawn in
+            ry = r * ksy
+            cy = bottom - ry
         # web thread for the swing, hanging from the top of the window
         if f["thread"]:
             anchor = self.cx - (self.action["side"] * rnd(9 * s) if self.action and "to" in self.action else 0)
@@ -2941,26 +3094,27 @@ class Bot:
         grow *= grow_extra
         if state != "idle" and mode == "sleepy":
             mode = ""
-        fill = HEART if mode == "love" else LENS
-        if fill != self.lens_fill:
-            self.lens_fill = fill
-            for item in self.i_lens:
-                c.itemconfigure(item, fill=fill)
-        wink_side = self.action["side"] if self.action else 1
-        for i, side in enumerate((-1, 1)):
-            m = ("happy" if side == wink_side else "") if mode == "wink" else mode
-            c.coords(self.i_frame[i], *self._eye_points(side, cx, cy, open_, grow, lx, ly, 0.05, ksy, ktilt, m))
-            c.coords(self.i_lens[i], *self._eye_points(side, cx, cy, open_, grow, lx, ly, 0.0, ksy, ktilt, m))
-        self._draw_mouth(t, state, cx, cy, ksy, ktilt, mode, f)
-        # rosy blush when happy or petted
-        for i, side in enumerate((-1, 1)):
-            if blush and abs(tilt) < 30:
-                bx = cx + side * 0.46 * self.rx
-                by = cy + 0.30 * ry
-                c.coords(self.i_blush[i], rnd(bx - 0.14 * r), rnd(by - 0.07 * r), rnd(bx + 0.14 * r), rnd(by + 0.07 * r))
-                c.itemconfigure(self.i_blush[i], state="normal")
-            else:
-                c.itemconfigure(self.i_blush[i], state="hidden")
+        if self.pet is None:                                    # the spider's frames carry their own face
+            fill = HEART if mode == "love" else LENS
+            if fill != self.lens_fill:
+                self.lens_fill = fill
+                for item in self.i_lens:
+                    c.itemconfigure(item, fill=fill)
+            wink_side = self.action["side"] if self.action else 1
+            for i, side in enumerate((-1, 1)):
+                m = ("happy" if side == wink_side else "") if mode == "wink" else mode
+                c.coords(self.i_frame[i], *self._eye_points(side, cx, cy, open_, grow, lx, ly, 0.05, ksy, ktilt, m))
+                c.coords(self.i_lens[i], *self._eye_points(side, cx, cy, open_, grow, lx, ly, 0.0, ksy, ktilt, m))
+            self._draw_mouth(t, state, cx, cy, ksy, ktilt, mode, f)
+            # rosy blush when happy or petted
+            for i, side in enumerate((-1, 1)):
+                if blush and abs(tilt) < 30:
+                    bx = cx + side * 0.46 * self.rx
+                    by = cy + 0.30 * ry
+                    c.coords(self.i_blush[i], rnd(bx - 0.14 * r), rnd(by - 0.07 * r), rnd(bx + 0.14 * r), rnd(by + 0.07 * r))
+                    c.itemconfigure(self.i_blush[i], state="normal")
+                else:
+                    c.itemconfigure(self.i_blush[i], state="hidden")
         # thinking dots orbit above the head (sparkly stars when dizzy)
         dizzy = f["dizzy"]
         for i, dot in enumerate(self.i_dots):
@@ -2975,6 +3129,8 @@ class Bot:
         self._update_particles()
         if self.warm_list and self.frame % 3 == 0:
             self._prewarm()
+        elif self.pet is not None and self.frame % 10 == 0:
+            self.pet.warm()                                     # one move's frames at a time, so none stutters later
 
     # ---- showcase: every animation once, with a caption ----
     def run_showcase(self):

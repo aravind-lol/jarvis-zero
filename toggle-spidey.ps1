@@ -8,8 +8,8 @@ if ($Install) {
   $sh = New-Object -ComObject WScript.Shell
   $lnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "Spidey.lnk"
   $s = $sh.CreateShortcut($lnk)
-  $s.TargetPath = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
-  $s.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Root\toggle-spidey.ps1`""
+  $s.TargetPath = "$Root\.venv\Scripts\pythonw.exe"    # the quick path: no PowerShell to start first
+  $s.Arguments = "`"$Root\scripts\spidey_toggle.py`""
   $s.WorkingDirectory = $Root
   $s.Hotkey = "Ctrl+Alt+Shift+J"
   $s.WindowStyle = 7                       # minimised: no window flashes up
@@ -25,7 +25,7 @@ function Write-Log($line) { Add-Content -Path $log -Value "$(Get-Date -Format 'y
 # Spidey's own Python processes: the backend (also while it is still starting), the floating bot and its windows.
 $venv = [regex]::Escape((Join-Path $Root ".venv"))
 $mine = Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object {
-  $_.ExecutablePath -match "^$venv" -and $_.CommandLine -match '-m\s+jarvis|bot_overlay|jarvis_(panel|board|island|memes|apps)' }
+  $_.ExecutablePath -match "^$venv" -and $_.CommandLine -match '-m\s+jarvis|bot_overlay|jarvis_(panel|board|island|memes|apps)|spidey_keys' }
 $backend = @($mine | Where-Object { $_.CommandLine -match '-m\s+jarvis' })
 $listening = [bool](Get-NetTCPConnection -LocalPort 8600 -State Listen -ErrorAction SilentlyContinue)
 

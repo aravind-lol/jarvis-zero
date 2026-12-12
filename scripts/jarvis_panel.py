@@ -83,6 +83,21 @@ class Panel:
         self.info_lbl = tk.Label(row, text="", bg=BG, fg=HINT, font=(FONT, 8))
         self.info_lbl.pack(side="right")
 
+        # Free / Logged: a companion that lives on the desktop, or one that only acts when you ask
+        prow = tk.Frame(body, bg=BG)
+        prow.pack(fill="x", padx=pad, pady=(0, int(8 * s)))
+        pseg = tk.Frame(prow, bg=LINE, padx=1, pady=1)
+        pseg.pack(side="left")
+        self.persona_btns = {}
+        for mode, label in (("free", "Free"), ("logged", "Logged")):
+            b = tk.Label(pseg, text=label, font=(FONT, 9, "bold"), padx=int(12 * s), pady=int(3 * s), cursor="hand2")
+            b.pack(side="left")
+            b.bind("<Button-1>", lambda e, m=mode: self.set_spidey_mode(m))
+            self.persona_btns[mode] = b
+        self.persona_lbl = tk.Label(prow, text="", bg=BG, fg=HINT, font=(FONT, 8), anchor="w")
+        self.persona_lbl.pack(side="left", padx=(int(8 * s), 0))
+        self._shown_persona = None
+
         # the conversation
         box = tk.Frame(body, bg=LINE, padx=1, pady=1)
         box.pack(fill="both", expand=True, padx=pad)
@@ -148,6 +163,11 @@ class Panel:
             return
         self.entry.delete(0, "end")
         self.link.send(text)                       # JARVIS echoes it back as a transcript, which adds it to the log
+
+    def set_spidey_mode(self, mode: str):
+        if mode != getattr(self.link, "spidey_mode", ""):
+            self.link.spidey_mode = mode            # shown at once; the next status confirms it
+            self.link.post("/api/settings", {"changes": {"spidey_mode": mode}}, method="PATCH")
 
     def set_mode(self, mode: str):
         if mode != self.link.io_mode:
@@ -288,6 +308,12 @@ class Panel:
         label, colour = ("Offline", HINT) if not link.online else STATES.get(link.state, (link.state.title(), HINT))
         self.dot.itemconfigure(self.dot_id, fill=colour)
         self.state_lbl.configure(text=label)
+        pm = getattr(link, "spidey_mode", "logged")
+        if pm != self._shown_persona:
+            self._shown_persona = pm
+            for m, b in self.persona_btns.items():
+                b.configure(bg=ACCENT if m == pm else BG, fg="white" if m == pm else INK)
+            self.persona_lbl.configure(text="Roams, chats, hears its name" if pm == "free" else "Only acts when you ask")
         mode = link.io_mode
         if mode != self._shown_mode:
             self._shown_mode = mode

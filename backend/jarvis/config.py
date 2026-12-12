@@ -36,15 +36,18 @@ DEFAULTS: dict = {
     "brain_direct": True,                # every request goes straight to MausBot (False: Spidey's own command rules first)
     "live_via": "spidey",                # calls are Spidey's own Gemini voice, in a hidden window, every request to MausBot ("mausbot": MausBot's own call window, its buttons pressed for you)
     "voice_live": True,                  # the talk hotkey (Ctrl+Alt+J) starts and ends the call
-    "persona": "butler",                 # how the call's voice and the brain come across: butler | friend | chief | spark (persona.py)
+    "persona": "friend",                  # how the call's voice and the brain come across: butler | friend | chief | spark (persona.py)
     "persona_notes": "",                 # your own words on how it should talk (up to 400 characters)
     "address_as": "",                    # what it calls you ("" = the preset's own: the butler says "sir")
-    "reply_length": "short",             # how much it says at once on a call: short | normal | detailed
+    "reply_length": "normal",            # how much it says at once on a call: short | normal | detailed
     "live_voice": "Charon",              # the call's Gemini voice (persona.VOICES)
     "call_idle_minutes": 5,              # an unused call hangs up after this many minutes
     "english_only": True,                # the call's voice and the brain speak and answer in English only (False: any language)
+    "memory_to_voice": False,            # remembered facts stay on this laptop; true sends them to the call's voice (Gemini) at call start
+    "spidey_mode": "logged",             # logged: nothing happens unless you start it (keys, clicks); free: a companion that
+                                         # wanders, speaks up now and then and listens for its name (hands-free, on this laptop)
     "friend": True,                      # the call's voice talks like a friend, remembers you between calls and greets you warmly
-    "call_talk": "hold",                 # "hold": the call listens only while Ctrl+Q is held and the voice answers when it is let go; "open": hands-free
+    "call_talk": "open",                 # "hold": the call listens only while Ctrl+Q is held and the voice answers when it is let go; "open": hands-free
     "call_keys": True,                   # hold Ctrl+Q to talk on a call (muted when let go); Ctrl+Windows mutes / unmutes
     "mode": "push_to_talk",              # push_to_talk | hands_free
     "listen_hotkey": "ctrl+alt+j",       # works in any window: press, speak, JARVIS answers (no wake word)

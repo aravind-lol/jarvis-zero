@@ -47,7 +47,6 @@ var HEARD_WAIT_MS=2000;         // ...and this long at most, since a call can co
 var DELEGATE_ANSWER_MS=8000;    // how long a delegate call waits for jarvis.py's first word on it; later words arrive as updates
 var HOLD_WHILE_HEARD_MS=8000;   // words for the voice wait while the person is mid-sentence, but no longer than this
 var PREFIX='[Spidey]';
-var DEBUG=new URLSearchParams(location.search).get('debug')==='1';   // test runs only: also report what the voice said
 var MAX_RECONNECTS=12;          // Gemini ends each connection after about 10 minutes; the call goes on over a new one, this many times at most
 var WORKLET='registerProcessor("spidey-mic",class extends AudioWorkletProcessor{process(i){var c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}});';
 var JSONH={'Content-Type':'application/json','x-jarvis-token':new URLSearchParams(location.search).get('token')||''};
@@ -66,8 +65,10 @@ window.callView=function(){
   return {on:on,state:!on?'ended':connecting?'connecting':speaking?'speaking':working?'working':'listening',
           muted:muted,level:speaking?level:0,caption:(speaking?said:heard||shownHeard).slice(-160)};
 };
-var activityOn=false,openMic=false,vadOn=false,vadLoud=0,vadQuiet=0,vadFloor=0.004,pre=[];
-function startAct(){if(activityOn)return;activityOn=true;send({realtimeInput:{activityStart:{}}})}
+var activityOn=false,openMic=false,vadOn=false,vadLoud=0,vadQuiet=0,vadFloor=0.004,vadSince=0,pre=[],talkInit=false;
+var VAD_MAX_MS=30000;   // one open-mic turn is never longer than this (a loud room can't hold the line open)
+function keepPre(){pre.push(pcm.slice());if(pre.length>4)pre.shift()}   // ~0.4 s from just before you spoke, kept here only
+function startAct(){if(!activityOn)activityOn=send({realtimeInput:{activityStart:{}}})}   // only once Gemini has it
 function endAct(){if(!activityOn)return;activityOn=false;send({realtimeInput:{activityEnd:{}}})}
 function sendPcm(a){send({realtimeInput:{audio:{mimeType:'audio/pcm;rate=16000',data:b64(a.buffer)}}})}
 // Continuous listening (Ctrl+Windows): the call takes its own turns. Gemini's detection is off in hold-to-talk calls, so this
@@ -75,19 +76,23 @@ function sendPcm(a){send({realtimeInput:{audio:{mimeType:'audio/pcm;rate=16000',
 function vadChunk(){
   var sum=0;for(var i=0;i<pcm.length;i++){var v=pcm[i]/32768;sum+=v*v}
   var rms=Math.sqrt(sum/pcm.length),thr=Math.max(0.012,vadFloor*3.5)*(speaking?2.2:1);   // louder while Jarvis speaks (echo)
-  if(rms>thr){vadLoud++;vadQuiet=0}else{vadQuiet++;vadLoud=0;if(!vadOn)vadFloor=vadFloor*0.95+rms*0.05}
+  if(rms>thr){vadLoud++;vadQuiet=0;if(!vadOn)vadFloor=vadFloor*0.99+rms*0.01}   // a steady noise lifts the floor
+  else{vadQuiet++;vadLoud=0;if(!vadOn)vadFloor=vadFloor*0.95+rms*0.05}
   if(!vadOn){
-    pre.push(pcm.slice());if(pre.length>4)pre.shift();
+    keepPre();
     if(vadLoud>=(speaking?3:2)){
-      vadOn=true;
+      vadOn=true;vadSince=Date.now();
       if(speaking){turnDone=true;hush();playbackIdle()}   // talking over Jarvis cuts it off
       startAct();pre.forEach(sendPcm);pre=[];relay({type:'note',what:'open mic: you started talking'});
     }
   }else{
     sendPcm(pcm);
-    if(vadQuiet>=8){vadOn=false;pre=[];endAct();relay({type:'note',what:'open mic: you stopped talking'})}   // 0.8 s of quiet
+    var tooLong=Date.now()-vadSince>VAD_MAX_MS;
+    if(vadQuiet>=8||tooLong){vadOn=false;pre=[];vadLoud=0;endAct();
+      relay({type:'note',what:tooLong?'open mic: turn too long, ended':'open mic: you stopped talking'})}   // 0.8 s of quiet
   }
 }
+window.callButton=function(){if(!talkHold)return false;post('/live/mute',{action:openMic?'mute':'unmute'}).catch(function(){});return true};
 window.callOpen=function(on){
   openMic=!!on;vadOn=false;vadLoud=vadQuiet=0;pre=[];
   if(!openMic&&muted)endAct();   // a turn this had open is closed, unless the talk key holds it
@@ -97,8 +102,9 @@ window.callMute=function(m){
   m=!!m;
   if(talkHold){  // hold to talk: down cuts the voice off and starts the turn, up ends it so the voice answers
     if(!m&&muted){
-      turnDone=true;hush();playbackIdle();filled=0;   // pressing while Jarvis speaks interrupts it
-      vadOn=false;pre=[];startAct();
+      turnDone=true;hush();playbackIdle();   // pressing while Jarvis speaks interrupts it
+      var wasOpen=activityOn;vadOn=false;startAct();
+      if(!wasOpen)pre.forEach(sendPcm);pre=[];   // the first word isn't clipped
       relay({type:'note',what:'talk key down'});
     }else if(m&&!muted){
       if(filled){var part=pcm.slice(0,filled);filled=0;send({realtimeInput:{audio:{mimeType:'audio/pcm;rate=16000',data:b64(part.buffer)}}})}
@@ -121,7 +127,7 @@ function now(){return Math.max(0,Date.now()-startedAt)}
 function b64(buf){return btoa(String.fromCharCode.apply(null,new Uint8Array(buf)))}
 
 async function start(text){
-  var g=++gen;on=true;connecting=true;joined=false;first=text;startedAt=Date.now();
+  var g=++gen;on=true;connecting=true;joined=false;first=text;startedAt=Date.now();talkInit=false;
   handle=null;retries=0;filled=0;working=false;speaking=false;turnDone=true;
   heard=shownHeard=said='';heardThisTurn=false;heldCalls=[];cancelled.clear();waiting={};callsAfterHandle.clear();unknownCalls.clear();
   outbox=[];events=[];delivered=0;heldWords=[];
@@ -148,7 +154,7 @@ async function connect(fresh){
     var r=await post('/live/token');
     if(!r.ok)throw new Error('token '+r.status);
     sess=await r.json();handle=null;epoch++;callsAfterHandle.clear();
-    talkHold=sess.talk==='hold';if(talkHold)muted=true;   // hold-to-talk calls start with the microphone shut
+    talkHold=sess.talk==='hold';if(talkHold&&!talkInit){muted=true;talkInit=true}   // a hold-to-talk call starts shut
   }
   if(g!==gen)return;
   var s=new WebSocket(sess.ws_url+'?access_token='+encodeURIComponent(sess.token)),up=false;
@@ -159,6 +165,7 @@ async function connect(fresh){
     var m;try{m=JSON.parse(typeof e.data==='string'?e.data:new TextDecoder().decode(e.data))}catch(x){return}
     if(m.setupComplete!==undefined&&!up){
       up=true;ready=true;connecting=false;
+      if(talkHold&&(!muted||vadOn))startAct();   // the key is still down (or you were mid-sentence) across a reconnect
       if(!joined){
         joined=true;relay({type:'connected'});pollLoop(g);
         // What was said with the wake word is the first request: jarvis.py hears it as said, and Gemini answers it.
@@ -348,14 +355,14 @@ function flush(){
     if(m.clientContent||m.toolResponse){sentAwaitingAudio=true;relay({type:'note',what:m.toolResponse?'tool answer sent to the voice':'update sent to the voice'})}
   }
 }
-function send(m){if(ready&&ws&&ws.readyState===1)ws.send(JSON.stringify(m))}
+function send(m){if(ready&&ws&&ws.readyState===1){ws.send(JSON.stringify(m));return true}return false}
 
 function onMic(f){
   for(var i=0;i<f.length;i++){
     var v=Math.max(-1,Math.min(1,f[i]));pcm[filled++]=v<0?v*0x8000:v*0x7fff;
     if(filled<pcm.length)continue;
     filled=0;  // about 100 ms of 16 kHz audio per message
-    if(!muted)sendPcm(pcm);else if(talkHold&&openMic)vadChunk();
+    if(!muted)sendPcm(pcm);else if(talkHold&&openMic)vadChunk();else if(talkHold)keepPre();
     if(speaking&&analyser){analyser.getByteTimeDomainData(scope);var sum=0;for(var k=0;k<scope.length;k++)sum+=Math.abs(scope[k]-128);level=Math.min(1,sum/scope.length/22)}
   }
 }
@@ -397,7 +404,9 @@ function stop(){
 var main=document.querySelector('main'),ring=document.getElementById('ring'),label=document.getElementById('label'),
     cap=document.getElementById('caption'),mute=document.getElementById('mute'),time=document.getElementById('time'),
     LABEL={connecting:'Connecting',listening:'Listening',speaking:'Speaking',working:'Working',ended:'Call ended'},t0=Date.now(),muted=false;
-mute.onclick=function(){muted=!muted;callMute(muted);mute.setAttribute('aria-pressed',String(muted));mute.textContent=muted?'Unmute':'Mute'};
+mute.onclick=function(){
+  if(window.callButton&&window.callButton())return;   // hold-to-talk: Spidey keeps the state
+  muted=!muted;callMute(muted);mute.setAttribute('aria-pressed',String(muted));mute.textContent=muted?'Unmute':'Mute'};
 document.getElementById('hang').onclick=function(){callHangUp()};
 addEventListener('keydown',function(e){if(e.key==='Escape')callHangUp()});
 setInterval(function(){

@@ -1,0 +1,87 @@
+{
+  "fps": 8,
+  "scale": 1.0,
+  "clip": [
+    0,
+    0,
+    176,
+    222
+  ],
+  "feet_y": 212,
+  "head": [
+    88,
+    54,
+    31
+  ],
+  "strips": {
+    "idle": {
+      "frames": 5
+    },
+    "idle_l": {
+      "frames": 1
+    },
+    "idle_r": {
+      "frames": 1
+    },
+    "blink": {
+      "frames": 1
+    },
+    "happy": {
+      "frames": 4
+    },
+    "love": {
+      "frames": 1
+    },
+    "wink": {
+      "frames": 1
+    },
+    "sleepy": {
+      "frames": 2
+    },
+    "surprised": {
+      "frames": 1
+    },
+    "sad": {
+      "frames": 3
+    },
+    "dizzy": {
+      "frames": 2
+    },
+    "talk": {
+      "frames": 2
+    },
+    "listen": {
+      "frames": 2
+    },
+    "think": {
+      "frames": 2
+    },
+    "yawn": {
+      "frames": 2
+    },
+    "celebrate": {
+      "frames": 3
+    },
+    "carry": {
+      "frames": 1
+    },
+    "wave": {
+      "frames": 5
+    },
+    "walk": {
+      "frames": 8
+    },
+    "cheer": {
+      "frames": 3
+    },
+    "blep": {
+      "frames": 1
+    },
+    "grumpy": {
+      "frames": 2
+    },
+    "headset": {
+      "frames": 2
+    }
+  }
+}

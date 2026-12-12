@@ -134,7 +134,7 @@ def test_a_call_starts_relays_and_ends(client, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     minted = []
 
-    async def fake_token(key):
+    async def fake_token(key, **kw):
         minted.append(key)
         return {"token": f"auth_tokens/t{len(minted)}", "model": "models/m", "ws_url": "wss://x"}
     monkeypatch.setattr(server, "live_token", fake_token)
@@ -218,3 +218,57 @@ def test_a_remembered_thread_is_used_only_while_it_is_recent(tmp_path, monkeypat
     assert server._load_thread() is None                       # idle for hours: MausBot would take far too long to wake it
     (tmp_path / "thread.json").write_text(json.dumps({"thread": "../../x", "at": time.time()}))
     assert server._load_thread() is None
+
+
+def test_hold_call_keys_dashboard_and_kill_switch_act_separately(client, monkeypatch):
+    """Hold-to-talk call: the talk key, Ctrl+Windows, the dashboard's mute and the kill switch each do their own thing,
+    and a 'mute' always means nothing is listening (no open mic left streaming)."""
+    from jarvis import livecall
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(livecall, "TALK_HOLD", True)
+
+    async def fake_token(key, **kw):
+        return {"token": "auth_tokens/t", "model": "models/m", "ws_url": "wss://x", "hold": kw.get("hold")}
+    monkeypatch.setattr(server, "live_token", fake_token)
+    assert client.post("/api/live/start").json()["on"] is True
+    call = server.S.live
+    assert call.hold and call.muted and not call.open
+    run = lambda action: client.portal.call(server._call_mute, action)   # on the app's own event loop
+    run("press")
+    assert not call.muted and not call.open                      # Ctrl+Q down
+    run("release")
+    assert call.muted                                            # Ctrl+Q up
+    run("mutetoggle")
+    assert call.open                                             # Ctrl+Windows: continuous listening
+    run("press"); run("release")
+    assert call.open and call.muted                              # the talk key leaves continuous listening alone
+    assert client.post("/api/live/mute", json={"action": "mute"}).json()["muted"] is True
+    assert call.muted and not call.open                          # the dashboard's mute: nothing listens any more
+    client.post("/api/live/mute", json={"action": "unmute"})
+    assert call.open                                             # its unmute: continuous listening, never a stuck turn
+    monkeypatch.setattr(livecall, "TALK_HOLD", False)            # the setting changing mid-call doesn't change this call
+    run("mutetoggle")
+    assert not call.open and call.hold
+    run("silence")                                               # the kill switch ends the call
+    assert server.S.live is None
+
+
+def test_a_talk_key_whose_release_went_missing_is_let_go(monkeypatch):
+    import asyncio, time as _t
+    from jarvis import livecall
+    monkeypatch.setattr(livecall, "TALK_HOLD", True)
+    monkeypatch.setattr(livecall, "HOLD_MAX_S", 0.5)
+
+    async def go():
+        call = livecall.LiveCall(lambda t: asyncio.sleep(0, result=""), lambda: None)
+        call.set_muted(False)
+        await asyncio.sleep(1.8)                                 # the watchdog checks once a second
+        assert call.muted and call.queue[-1] == {"type": "mute", "on": True}
+        call.close()
+    asyncio.run(go())
+
+
+def test_the_token_carries_this_calls_hold_setting():
+    from jarvis import livecall
+    assert "realtimeInputConfig" in livecall.live_setup(hold=True)
+    assert "realtimeInputConfig" not in livecall.live_setup(hold=False)

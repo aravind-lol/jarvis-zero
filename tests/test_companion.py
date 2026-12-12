@@ -200,6 +200,8 @@ def client(settings):
 
 
 def test_react_endpoint(client):
+    assert client.post("/api/react", json={"moment": "break"}).json()["reason"] == "companion off"   # logged: never unprompted
+    server.S.settings.update({"spidey_mode": "free"})                  # free mode: the study buddy speaks up
     assert client.post("/api/react", json={"moment": "say something rude"}).status_code == 400
     assert client.post("/api/react", json={"moment": "break"}).json() == {"ok": False}   # no meme maker in tests
     server.S.settings.update({"companion": False})
