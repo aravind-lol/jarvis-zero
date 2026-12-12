@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Spidey call</title>
+<title>Zoro call</title>
 <style>
 :root{--bg:#0b0f14;--panel:#121821;--line:#243041;--text:#e6edf3;--muted:#8b98a8;--accent:#38bdf8;
   --listening:#3fb950;--working:#d29922;--speaking:#38bdf8;--bad:#f85149}
@@ -31,7 +31,7 @@ button[aria-pressed=true]{background:color-mix(in srgb,var(--working) 18%,var(--
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head>
 <body><main data-state="connecting">
-<header><div class="who">Spidey<small>Live call &middot; your MausBot brain</small></div><div class="time" id="time">0:00</div></header>
+<header><div class="who">Zoro<small>Live call &middot; your MausBot brain</small></div><div class="time" id="time">0:00</div></header>
 <div class="stage"><div class="ring" id="ring"><span id="label">Connecting</span></div></div>
 <div class="caption" id="caption" aria-live="polite"></div>
 <div class="controls"><button id="mute" aria-pressed="false">Mute</button><button class="hang" id="hang">Hang up</button></div>
@@ -46,7 +46,7 @@ var HEARD_QUIET_MS=400;         // Gemini can call a tool before it sends what i
 var HEARD_WAIT_MS=2000;         // ...and this long at most, since a call can come without words
 var DELEGATE_ANSWER_MS=8000;    // how long a delegate call waits for jarvis.py's first word on it; later words arrive as updates
 var HOLD_WHILE_HEARD_MS=8000;   // words for the voice wait while the person is mid-sentence, but no longer than this
-var PREFIX='[Spidey]';
+var PREFIX='[Zoro]';
 var MAX_RECONNECTS=12;          // Gemini ends each connection after about 10 minutes; the call goes on over a new one, this many times at most
 var WORKLET='registerProcessor("spidey-mic",class extends AudioWorkletProcessor{process(i){var c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}});';
 var JSONH={'Content-Type':'application/json','x-jarvis-token':new URLSearchParams(location.search).get('token')||''};

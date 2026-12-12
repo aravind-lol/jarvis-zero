@@ -5,6 +5,7 @@ import json
 import httpx
 
 from conftest import FakeBrain
+from jarvis import mausbot
 from jarvis.conversation import SAY_BRAIN, Conversation
 from jarvis.mausbot import MausBot, Reply, spoken_note
 from jarvis.tools import Reminders, ToolBox
@@ -33,13 +34,13 @@ def test_ask_sends_the_message_with_the_key_and_reads_the_reply():
     body = json.loads(seen[0].content)
     assert seen[0].method == "POST" and str(seen[0].url) == URL
     assert seen[0].headers["authorization"] == "Bearer bak_secret"
-    assert body == {"message": "hello", "thread": "t-9", "wait": 50}
+    assert body == {"message": f"{mausbot.REASONING_NOTE}\nhello", "thread": "t-9", "wait": 50}
 
 
 def test_spoken_requests_say_where_the_answer_goes():
     m, seen = bot(lambda r: httpx.Response(200, json={"reply": "Ok.", "thread": "t"}))
     run(m.ask("tell me a joke", spoken=True))
-    assert json.loads(seen[0].content)["message"] == f"{spoken_note()}\ntell me a joke"
+    assert json.loads(seen[0].content)["message"] == f"{mausbot.REASONING_NOTE}\n{spoken_note()}\ntell me a joke"
 
 
 def test_working_and_approval_states_and_following_up():
@@ -609,7 +610,7 @@ def test_english_only_by_default_and_the_bot_follows_the_call():
 def test_hold_to_talk_is_the_default_and_the_call_follows_the_key(monkeypatch):
     import asyncio
     from jarvis import config, livecall
-    assert config.SHIPPED_DEFAULTS["call_talk"] == "hold"
+    assert config.SHIPPED_DEFAULTS["call_talk"] == "open"
     # hold: Gemini's own voice detection is off, so a turn is exactly "key down ... key up"
     monkeypatch.setattr(livecall, "TALK_HOLD", True)
     cfg = livecall.live_setup()["realtimeInputConfig"]["automaticActivityDetection"]
@@ -633,7 +634,7 @@ def test_hold_to_talk_is_the_default_and_the_call_follows_the_key(monkeypatch):
 def test_personality_presets_shape_the_voice_and_the_brain(monkeypatch):
     from jarvis import config, livecall, mausbot, persona
     d = config.SHIPPED_DEFAULTS
-    assert d["persona"] == "butler" and d["live_voice"] == "Charon" and d["reply_length"] == "short"
+    assert d["persona"] == "zoro" and d["live_voice"] == "Fenrir" and d["reply_length"] == "normal"
     s = {"persona": "butler"}
     assert any("butler" in x for x in persona.voice_lines(s)) and any('"sir"' in x for x in persona.voice_lines(s))
     s = {"persona": "chief", "reply_length": "detailed", "address_as": "boss", "persona_notes": "Call my\nmum Maya.\x00"}
@@ -641,8 +642,8 @@ def test_personality_presets_shape_the_voice_and_the_brain(monkeypatch):
     assert any("chief of staff" in x for x in lines) and any('"boss"' in x for x in lines)
     assert any("fuller answers" in x for x in lines) and any("Call my mum Maya." in x for x in lines)
     assert "\n" not in "".join(l for l in lines if "own notes" in l).split("notes on how")[1]
-    assert persona.address({"persona": "friend"}) == "" and persona.address({"address_as": "x1"}) == "sir"   # junk falls back
-    assert persona.voice_name({"live_voice": "Nope"}) == "Charon" and persona.voice_name({"persona": "spark"}) == "Zephyr"
+    assert persona.address({"persona": "friend"}) == "" and persona.address({"address_as": "x1"}) == ""   # junk falls back
+    assert persona.voice_name({"live_voice": "Nope"}) == "Fenrir" and persona.voice_name({"persona": "spark"}) == "Zephyr"
     # what the voice is told and which voice it uses
     monkeypatch.setattr(livecall, "PERSONA", persona.voice_lines(s))
     monkeypatch.setattr(livecall, "VOICE", "Puck")

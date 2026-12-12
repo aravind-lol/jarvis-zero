@@ -99,13 +99,13 @@ export default function PersonaPanel({ settings, update }: { settings: Settings;
         </label>
         <label className="row">Calls run
           <select value={settings.live_via} onChange={(e) => save({ live_via: e.target.value })}>
-            <option value="spidey">In Spidey: its own voice, no window</option>
+            <option value="spidey">In Zoro: its own voice, no window</option>
             <option value="mausbot">In MausBot's window: its approvals and call record</option>
           </select>
         </label>
         <label className="row toggle"><input type="checkbox" checked={settings.call_keys !== false} onChange={(e) => save({ call_keys: e.target.checked })} />
           Hold Ctrl + Q to talk, Ctrl then Windows to mute</label>
-        <p className="hint">Language and key changes apply when Spidey restarts; the rest from the next call.</p>
+        <p className="hint">Language and key changes apply when Zoro restarts; the rest from the next call.</p>
       </section>
     </main>
   );

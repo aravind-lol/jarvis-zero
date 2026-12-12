@@ -22,12 +22,17 @@ WAIT_S = 50              # one request waits this long for the bot (MausBot's ow
 _THREAD = re.compile(r"^[\w-]{1,128}$")
 # What the bot is told about where its answer goes. Spidey reads replies aloud in voice mode.
 ENGLISH_ONLY = True      # set from the english_only setting at start-up (server.py)
-SPOKEN_BASE = ("[Said aloud to you through Spidey, your voice on this laptop. Reply as yourself, warmly and naturally, like a "
+SPOKEN_BASE = ("[Said aloud to you through Zoro, your voice on this laptop. Reply as yourself, warmly and naturally, like a "
                "companion talking: one to three short spoken sentences, no markdown.")
 SPOKEN_ENGLISH = " Reply in English only, whatever language the words seem to be in: they are English, possibly misheard."
 
 
 STYLE = ""               # the manner of the line (persona.brain_hint), set from the settings by server.py
+REASONING_NOTE = ("[Reasoning policy for Zoro: Identify the user's real goal and relevant context before acting. "
+                  "For multi-step work, make a short internal plan, carry it through, and check the result before claiming "
+                  "success. Distinguish observations from guesses; verify uncertain facts with available tools. "
+                  "If a step fails, explain the specific blocker and the next useful step. In the final reply, sound like "
+                  "a thoughtful person: answer directly, use natural phrasing, and keep private reasoning private.]")
 
 
 def spoken_note() -> str:
@@ -62,7 +67,7 @@ class MausBot:
 
     async def ask(self, text: str, thread: str | None = None, spoken: bool = False) -> Reply:
         """Send one request to the bot (in the given MausBot thread) and wait for its answer."""
-        message = f"{spoken_note()}\n{text}" if spoken else text
+        message = f"{REASONING_NOTE}\n{spoken_note()}\n{text}" if spoken else f"{REASONING_NOTE}\n{text}"
         body = {"message": message[:20000], "wait": WAIT_S, **({"thread": thread} if thread and _THREAD.match(thread) else {})}
         return await self._call("POST", json=body)
 

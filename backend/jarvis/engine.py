@@ -74,7 +74,8 @@ def is_hallucination(text: str) -> bool:
 
 
 # How Whisper commonly mishears the wake word.
-WAKE_ALIASES = {"jarvis": {"travis", "jervis", "jarvas", "javis", "jarvi", "garvis", "charvis", "jarves", "jarviss", "davis"},
+WAKE_ALIASES = {"zoro": {"zorro", "zoro's", "zorro's"},
+                "jarvis": {"travis", "jervis", "jarvas", "javis", "jarvi", "garvis", "charvis", "jarves", "jarviss", "davis"},
                 "spidey": {"spidy", "spiddy", "spidie", "spidee", "speedy", "spidi", "spaidy"}}
 # Close to the wake word but everyday words: "a spider in my room", "something spicy" mustn't wake it.
 NOT_WAKE = {"spidey": {"spider", "spiders", "spicy", "spice", "spiky", "speed", "spines", "spinny", "sticky", "spidery"}}

@@ -1,6 +1,6 @@
 """Live calls, after MausBot's own Live call (OpenMausBot, Apache-2.0: live-call-controller.ts, live-call.ts, live-fish.ts,
-live-gemini.ts): a real-time voice (Gemini Live) holds the conversation in Spidey's call window, and every request is
-handed to the brain through Spidey's usual conversation, so Spidey's own commands still run on the laptop and
+live-gemini.ts): a real-time voice (Gemini Live) holds the conversation in Zoro's call window, and every request is
+handed to the brain through Zoro's usual conversation, so Zoro's own commands still run on the laptop and
 everything else goes to MausBot.
 
 The call window (call.html) holds Gemini's line, the microphone and the voice, with a single-use token from here (the
@@ -24,7 +24,7 @@ from .conversation import speakable
 LIVE_MODEL = "gemini-3.8-live"
 LIVE_VOICE = "Charon"
 VOICE = LIVE_VOICE                # the live_voice setting
-UPDATE_PREFIX = "[Spidey]"
+UPDATE_PREFIX = "[Zoro]"
 DELEGATION_SETTLE_S = 0.7      # the words of a request may still be arriving when the voice delegates it
 GOODBYE_S = 4.0
 STATUS_EVERY_S = 30.0
@@ -51,11 +51,11 @@ LIVE_COPY = {
 }
 # Words that may open or close a hang-up request ("okay, bye, hang up now").
 HANG_UP_LEAD = re.compile(r"^(?:(?:um+|uh+|er+|so|well|ok|okay|alright|all right|great|thanks|thank you|bye|goodbye|"
-                          r"that's all|that is all|spidey|jarvis)(?:[\s,.!?-]+|$))+", re.I)
+                          r"that's all|that is all|zoro|spidey|jarvis)(?:[\s,.!?-]+|$))+", re.I)
 # The whole utterance must be the request: "don't hang up" or "how do I end the call?" never match.
 HANG_UP = re.compile(r"^(?:(?:please|you can|you may|go ahead and|can you|could you|would you|will you|let's|let us)[\s,]+)*"
                      r"(?:hang\s+up(?:\s+(?:the|this)\s+(?:call|phone))?|end\s+(?:(?:the|this|our)\s+)?call)"
-                     r"(?:[\s,.!]+(?:now|please|thanks|thank you|bye|goodbye|sir|spidey|jarvis))*[\s.!?]*$", re.I)
+                     r"(?:[\s,.!]+(?:now|please|thanks|thank you|bye|goodbye|sir|zoro|spidey|jarvis))*[\s.!?]*$", re.I)
 
 
 def gemini_key() -> str:
@@ -89,8 +89,8 @@ REMEMBER_TOOL = {
 }
 
 
-def live_rules(name: str = "Spidey") -> str:
-    """What the voice is told: MausBot's liveInstructions and fishInstructions, for Spidey."""
+def live_rules(name: str = "Zoro") -> str:
+    """What the voice is told: MausBot's liveInstructions and fishInstructions, for Zoro."""
     return "\n".join([
         f"You are {name}, an AI agent that runs on the user's own Windows laptop.",
         *(PERSONA or ["Personality: a sharp, warm friend, relaxed and a bit witty."]),
@@ -142,9 +142,9 @@ def live_rules(name: str = "Spidey") -> str:
 
 
 def live_name() -> str:
-    """Who the voice says it is: LIVE_CALL_NAME in .env (e.g. your MausBot bot's name, "Jarvis"), else Spidey."""
+    """Who the voice says it is: LIVE_CALL_NAME in .env (e.g. your MausBot bot's name, "Jarvis"), else Zoro."""
     name = os.environ.get("LIVE_CALL_NAME", "").strip()
-    return name if re.fullmatch(r"[A-Za-z][\w -]{0,30}", name) else "Spidey"
+    return name if re.fullmatch(r"[A-Za-z][\w -]{0,30}", name) else "Zoro"
 
 
 def live_setup(model: str = LIVE_MODEL, voice: str | None = None, hold: bool | None = None) -> dict:
@@ -248,7 +248,7 @@ def spoken_chunks(reply: str) -> list[str]:
 class LiveCall:
     """One call, as MausBot's controller and relay hold it. The window's reports arrive through receive(); what the voice
     should know or say queues for the window's poll(). `handle(text)` does a request the way a typed message is done
-    (Spidey's rules first, then the brain) and returns the reply."""
+    (Zoro's rules first, then the brain) and returns the reply."""
 
     open = False           # continuous listening is on (Ctrl+Windows)
     hold = False           # hold-to-talk call (set per call in __init__)
@@ -278,7 +278,7 @@ class LiveCall:
         self.muted = TALK_HOLD                        # hold-to-talk: the mic is shut until the key goes down
         self.released_at = 0.0                        # when the talk key was let go (the voice is about to answer)
         self.voice_speaking = False                   # the voice is talking right now (the bot lip-syncs to it)
-        self.on_caption: Callable[[str, str], None] | None = None   # (who, text): shown over Spidey as the call goes
+        self.on_caption: Callable[[str, str], None] | None = None   # (who, text): shown over Zoro as the call goes
         self.on_voice: Callable[[bool], None] | None = None         # the voice started / stopped speaking
         self.last_answer: list[str] = []              # what the voice was last given to say, and when
         self.last_answer_at = 0.0
@@ -310,7 +310,7 @@ class LiveCall:
         self.wake.set()
 
     def set_muted(self, muted: bool) -> None:
-        """The window's microphone off or on (Ctrl+Q, Ctrl+Windows, the dashboard): it is told, and Spidey keeps the state."""
+        """The window's microphone off or on (Ctrl+Q, Ctrl+Windows, the dashboard): it is told, and Zoro keeps the state."""
         if self.closed or muted == self.muted:
             return
         self.muted = muted

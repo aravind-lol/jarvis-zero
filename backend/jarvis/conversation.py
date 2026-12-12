@@ -964,9 +964,9 @@ _RESUME_Q = re.compile(r"^\W*(?:(?:ok(?:ay)?|jarvis|please)\W+)*(?:resume (?:aut
 
 
 # A live call (livecall.py): Gemini Live talks, the brain does the work.
-_LIVE_START = re.compile(r"^\W*(?:(?:hey\s+)?(?:spidey|jarvis)\W+)?(?:please\s+|can you\s+|let'?s\s+)?(?:(?:start|begin|open|have|do)"
+_LIVE_START = re.compile(r"^\W*(?:(?:hey\s+)?(?:zoro|spidey|jarvis)\W+)?(?:please\s+|can you\s+|let'?s\s+)?(?:(?:start|begin|open|have|do)"
                          r"\s+(?:a\s+|the\s+)?(?:live\s+)?call|live\s+call|call\s+mode|call\s+me|talk\s+live)\W*$", re.I)
-_LIVE_END = re.compile(r"^\W*(?:(?:ok(?:ay)?|spidey|jarvis)\W+)*(?:(?:end|stop|close|finish)\s+(?:the\s+|this\s+|our\s+)?"
+_LIVE_END = re.compile(r"^\W*(?:(?:ok(?:ay)?|zoro|spidey|jarvis)\W+)*(?:(?:end|stop|close|finish)\s+(?:the\s+|this\s+|our\s+)?"
                        r"(?:live\s+)?call|hang\s+up(?:\s+the\s+call)?)\W*$", re.I)
 
 

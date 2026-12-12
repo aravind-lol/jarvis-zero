@@ -52,7 +52,7 @@ class Panel:
         self.dot = tk.Canvas(head, width=int(12 * s), height=int(12 * s), bg=BG, highlightthickness=0)
         self.dot_id = self.dot.create_oval(1, 1, int(11 * s), int(11 * s), fill=HINT, outline="")
         self.dot.pack(side="left")
-        tk.Label(head, text="Spidey", bg=BG, fg=INK, font=(FONT, 12, "bold")).pack(side="left", padx=(int(6 * s), 0))
+        tk.Label(head, text="Zoro", bg=BG, fg=INK, font=(FONT, 12, "bold")).pack(side="left", padx=(int(6 * s), 0))
         self.state_lbl = tk.Label(head, text="", bg=BG, fg=HINT, font=(FONT, 9))
         self.state_lbl.pack(side="left", padx=(int(8 * s), 0))
         close = tk.Label(head, text="✕", bg=BG, fg=HINT, font=(FONT, 11), cursor="hand2")
@@ -73,7 +73,7 @@ class Panel:
             b.pack(side="left")
             b.bind("<Button-1>", lambda e, m=mode: self.set_mode(m))
             self.mode_btns[mode] = b
-        # the Apps list: which apps Spidey may open / click and type in
+        # the Apps list: which apps Zoro may open / click and type in
         apps = tk.Label(row, text="Apps", bg=SOFT, fg=INK, font=(FONT, 9, "bold"), padx=int(10 * s), pady=int(3 * s),
                         cursor="hand2")
         apps.pack(side="left", padx=(int(8 * s), 0))
@@ -159,7 +159,7 @@ class Panel:
         if not text:
             return
         if not self.link.online:
-            self._note("Can't reach Spidey right now. Is it running?")
+            self._note("Can't reach Zoro right now. Is it running?")
             return
         self.entry.delete(0, "end")
         self.link.send(text)                       # JARVIS echoes it back as a transcript, which adds it to the log
@@ -175,7 +175,7 @@ class Panel:
 
     def toggle_screen(self):
         if not self.link.online:
-            self._note("Can't reach Spidey right now. Is it running?")
+            self._note("Can't reach Zoro right now. Is it running?")
             return
         on = getattr(self.link, "screen_reading", True)
         self.link.send("stop looking at the screen" if on else "you can look at the screen again")
@@ -254,7 +254,7 @@ class Panel:
             lg.delete("end-2c")
             lg.insert("end", " " + text + "\n", "jarvis")
         else:
-            lg.insert("end", "Spidey\n", "who_jarvis")
+            lg.insert("end", "Zoro\n", "who_jarvis")
             lg.insert("end", text + "\n", "jarvis")
         self.last_role = "user" if role == "user" else "assistant"
         lg.configure(state="disabled")
@@ -330,7 +330,7 @@ class Panel:
         self.screen_lbl.configure(text="Screen reading: on" if reading else "Screen reading: off", fg=HINT if reading else ACCENT)
         chord = " + ".join(w.capitalize() for w in str(getattr(link, "kill_chord", "")).split("+") if w)
         if getattr(link, "killed", False):
-            self.kill_lbl.configure(text="PAUSED: say or type resume to let Spidey act again", fg="#d93025")
+            self.kill_lbl.configure(text="PAUSED: say or type resume to let Zoro act again", fg="#d93025")
         else:
             self.kill_lbl.configure(text=f"Stop everything: {chord}" if chord else "", fg=HINT)
         self.win.after(400, self._refresh)

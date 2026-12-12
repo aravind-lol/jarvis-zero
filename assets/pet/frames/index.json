@@ -1,4 +1,5 @@
 {
+  "atlas": "atlas.png",
   "fps": 8,
   "scale": 1.0,
   "clip": [
@@ -13,75 +14,1029 @@
     54,
     31
   ],
+  "poses": {
+    "1": {
+      "row": 0,
+      "column": 0,
+      "situation": "idle or noticing"
+    },
+    "2": {
+      "row": 0,
+      "column": 1,
+      "situation": "idle or noticing"
+    },
+    "3": {
+      "row": 0,
+      "column": 2,
+      "situation": "idle or noticing"
+    },
+    "4": {
+      "row": 0,
+      "column": 3,
+      "situation": "idle or noticing"
+    },
+    "5": {
+      "row": 0,
+      "column": 4,
+      "situation": "idle or noticing"
+    },
+    "6": {
+      "row": 0,
+      "column": 5,
+      "situation": "idle or noticing"
+    },
+    "7": {
+      "row": 0,
+      "column": 6,
+      "situation": "idle or noticing"
+    },
+    "8": {
+      "row": 0,
+      "column": 7,
+      "situation": "idle or noticing"
+    },
+    "9": {
+      "row": 0,
+      "column": 8,
+      "situation": "idle or noticing"
+    },
+    "10": {
+      "row": 0,
+      "column": 9,
+      "situation": "idle or noticing"
+    },
+    "11": {
+      "row": 1,
+      "column": 0,
+      "situation": "greeting or acknowledging"
+    },
+    "12": {
+      "row": 1,
+      "column": 1,
+      "situation": "greeting or acknowledging"
+    },
+    "13": {
+      "row": 1,
+      "column": 2,
+      "situation": "greeting or acknowledging"
+    },
+    "14": {
+      "row": 1,
+      "column": 3,
+      "situation": "greeting or acknowledging"
+    },
+    "15": {
+      "row": 1,
+      "column": 4,
+      "situation": "greeting or acknowledging"
+    },
+    "16": {
+      "row": 1,
+      "column": 5,
+      "situation": "greeting or acknowledging"
+    },
+    "17": {
+      "row": 1,
+      "column": 6,
+      "situation": "greeting or acknowledging"
+    },
+    "18": {
+      "row": 1,
+      "column": 7,
+      "situation": "greeting or acknowledging"
+    },
+    "19": {
+      "row": 1,
+      "column": 8,
+      "situation": "greeting or acknowledging"
+    },
+    "20": {
+      "row": 1,
+      "column": 9,
+      "situation": "greeting or acknowledging"
+    },
+    "21": {
+      "row": 2,
+      "column": 0,
+      "situation": "walking running or jumping"
+    },
+    "22": {
+      "row": 2,
+      "column": 1,
+      "situation": "walking running or jumping"
+    },
+    "23": {
+      "row": 2,
+      "column": 2,
+      "situation": "walking running or jumping"
+    },
+    "24": {
+      "row": 2,
+      "column": 3,
+      "situation": "walking running or jumping"
+    },
+    "25": {
+      "row": 2,
+      "column": 4,
+      "situation": "walking running or jumping"
+    },
+    "26": {
+      "row": 2,
+      "column": 5,
+      "situation": "walking running or jumping"
+    },
+    "27": {
+      "row": 2,
+      "column": 6,
+      "situation": "walking running or jumping"
+    },
+    "28": {
+      "row": 2,
+      "column": 7,
+      "situation": "walking running or jumping"
+    },
+    "29": {
+      "row": 2,
+      "column": 8,
+      "situation": "walking running or jumping"
+    },
+    "30": {
+      "row": 2,
+      "column": 9,
+      "situation": "sitting thinking reading or computing"
+    },
+    "31": {
+      "row": 3,
+      "column": 0,
+      "situation": "sitting thinking reading or computing"
+    },
+    "32": {
+      "row": 3,
+      "column": 1,
+      "situation": "sitting thinking reading or computing"
+    },
+    "33": {
+      "row": 3,
+      "column": 2,
+      "situation": "sitting thinking reading or computing"
+    },
+    "34": {
+      "row": 3,
+      "column": 3,
+      "situation": "sitting thinking reading or computing"
+    },
+    "35": {
+      "row": 3,
+      "column": 4,
+      "situation": "sitting thinking reading or computing"
+    },
+    "36": {
+      "row": 3,
+      "column": 5,
+      "situation": "sitting thinking reading or computing"
+    },
+    "37": {
+      "row": 3,
+      "column": 6,
+      "situation": "sitting thinking reading or computing"
+    },
+    "38": {
+      "row": 3,
+      "column": 7,
+      "situation": "sitting thinking reading or computing"
+    },
+    "39": {
+      "row": 3,
+      "column": 8,
+      "situation": "sitting thinking reading or computing"
+    },
+    "40": {
+      "row": 3,
+      "column": 9,
+      "situation": "explaining listening or asking"
+    },
+    "41": {
+      "row": 4,
+      "column": 0,
+      "situation": "explaining listening or asking"
+    },
+    "42": {
+      "row": 4,
+      "column": 1,
+      "situation": "explaining listening or asking"
+    },
+    "43": {
+      "row": 4,
+      "column": 2,
+      "situation": "explaining listening or asking"
+    },
+    "44": {
+      "row": 4,
+      "column": 3,
+      "situation": "explaining listening or asking"
+    },
+    "45": {
+      "row": 4,
+      "column": 4,
+      "situation": "explaining listening or asking"
+    },
+    "46": {
+      "row": 4,
+      "column": 5,
+      "situation": "explaining listening or asking"
+    },
+    "47": {
+      "row": 4,
+      "column": 6,
+      "situation": "explaining listening or asking"
+    },
+    "48": {
+      "row": 4,
+      "column": 7,
+      "situation": "explaining listening or asking"
+    },
+    "49": {
+      "row": 4,
+      "column": 8,
+      "situation": "explaining listening or asking"
+    },
+    "50": {
+      "row": 4,
+      "column": 9,
+      "situation": "meditating"
+    },
+    "51": {
+      "row": 5,
+      "column": 0,
+      "situation": "success joy or gratitude"
+    },
+    "52": {
+      "row": 5,
+      "column": 1,
+      "situation": "success joy or gratitude"
+    },
+    "53": {
+      "row": 5,
+      "column": 2,
+      "situation": "success joy or gratitude"
+    },
+    "54": {
+      "row": 5,
+      "column": 3,
+      "situation": "success joy or gratitude"
+    },
+    "55": {
+      "row": 5,
+      "column": 4,
+      "situation": "success joy or gratitude"
+    },
+    "56": {
+      "row": 5,
+      "column": 5,
+      "situation": "success joy or gratitude"
+    },
+    "57": {
+      "row": 5,
+      "column": 6,
+      "situation": "success joy or gratitude"
+    },
+    "58": {
+      "row": 5,
+      "column": 7,
+      "situation": "success joy or gratitude"
+    },
+    "59": {
+      "row": 5,
+      "column": 8,
+      "situation": "success joy or gratitude"
+    },
+    "60": {
+      "row": 5,
+      "column": 9,
+      "situation": "success joy or gratitude"
+    },
+    "61": {
+      "row": 6,
+      "column": 0,
+      "situation": "frustration fatigue or surprise"
+    },
+    "62": {
+      "row": 6,
+      "column": 1,
+      "situation": "frustration fatigue or surprise"
+    },
+    "63": {
+      "row": 6,
+      "column": 2,
+      "situation": "frustration fatigue or surprise"
+    },
+    "64": {
+      "row": 6,
+      "column": 3,
+      "situation": "frustration fatigue or surprise"
+    },
+    "65": {
+      "row": 6,
+      "column": 4,
+      "situation": "frustration fatigue or surprise"
+    },
+    "66": {
+      "row": 6,
+      "column": 5,
+      "situation": "frustration fatigue or surprise"
+    },
+    "67": {
+      "row": 6,
+      "column": 6,
+      "situation": "frustration fatigue or surprise"
+    },
+    "68": {
+      "row": 6,
+      "column": 7,
+      "situation": "frustration fatigue or surprise"
+    },
+    "69": {
+      "row": 6,
+      "column": 8,
+      "situation": "frustration fatigue or surprise"
+    },
+    "70": {
+      "row": 6,
+      "column": 9,
+      "situation": "frustration fatigue or surprise"
+    },
+    "71": {
+      "row": 7,
+      "column": 0,
+      "situation": "rest sleep or recovery"
+    },
+    "72": {
+      "row": 7,
+      "column": 1,
+      "situation": "rest sleep or recovery"
+    },
+    "73": {
+      "row": 7,
+      "column": 2,
+      "situation": "rest sleep or recovery"
+    },
+    "74": {
+      "row": 7,
+      "column": 3,
+      "situation": "rest sleep or recovery"
+    },
+    "75": {
+      "row": 7,
+      "column": 4,
+      "situation": "rest sleep or recovery"
+    },
+    "76": {
+      "row": 7,
+      "column": 5,
+      "situation": "rest sleep or recovery"
+    },
+    "77": {
+      "row": 7,
+      "column": 6,
+      "situation": "rest sleep or recovery"
+    },
+    "78": {
+      "row": 7,
+      "column": 7,
+      "situation": "rest sleep or recovery"
+    },
+    "79": {
+      "row": 7,
+      "column": 8,
+      "situation": "rest sleep or recovery"
+    },
+    "80": {
+      "row": 7,
+      "column": 9,
+      "situation": "waking and cheering"
+    },
+    "81": {
+      "row": 8,
+      "column": 0,
+      "situation": "sword practice"
+    },
+    "82": {
+      "row": 8,
+      "column": 1,
+      "situation": "sword practice"
+    },
+    "83": {
+      "row": 8,
+      "column": 2,
+      "situation": "sword practice"
+    },
+    "84": {
+      "row": 8,
+      "column": 3,
+      "situation": "sword practice"
+    },
+    "85": {
+      "row": 8,
+      "column": 4,
+      "situation": "sword practice"
+    },
+    "86": {
+      "row": 8,
+      "column": 5,
+      "situation": "sword practice"
+    },
+    "87": {
+      "row": 8,
+      "column": 6,
+      "situation": "sword practice"
+    },
+    "88": {
+      "row": 8,
+      "column": 7,
+      "situation": "sword practice"
+    },
+    "89": {
+      "row": 8,
+      "column": 8,
+      "situation": "sword practice"
+    },
+    "90": {
+      "row": 8,
+      "column": 9,
+      "situation": "sword practice"
+    },
+    "91": {
+      "row": 9,
+      "column": 0,
+      "situation": "reading planning answering or greeting"
+    },
+    "92": {
+      "row": 9,
+      "column": 1,
+      "situation": "reading planning answering or greeting"
+    },
+    "93": {
+      "row": 9,
+      "column": 2,
+      "situation": "reading planning answering or greeting"
+    },
+    "94": {
+      "row": 9,
+      "column": 3,
+      "situation": "reading planning answering or greeting"
+    },
+    "95": {
+      "row": 9,
+      "column": 4,
+      "situation": "reading planning answering or greeting"
+    },
+    "96": {
+      "row": 9,
+      "column": 5,
+      "situation": "reading planning answering or greeting"
+    },
+    "97": {
+      "row": 9,
+      "column": 6,
+      "situation": "reading planning answering or greeting"
+    },
+    "98": {
+      "row": 9,
+      "column": 7,
+      "situation": "reading planning answering or greeting"
+    },
+    "99": {
+      "row": 9,
+      "column": 8,
+      "situation": "reading planning answering or greeting"
+    },
+    "100": {
+      "row": 9,
+      "column": 9,
+      "situation": "reading planning answering or greeting"
+    },
+    "101": {
+      "row": 10,
+      "column": 0,
+      "situation": "speaking"
+    },
+    "102": {
+      "row": 10,
+      "column": 1,
+      "situation": "speaking"
+    }
+  },
   "strips": {
     "idle": {
-      "frames": 5
+      "poses": [
+        1
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": true
     },
     "idle_l": {
-      "frames": 1
+      "poses": [
+        7
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": true
     },
     "idle_r": {
-      "frames": 1
+      "poses": [
+        8
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": true
     },
     "blink": {
-      "frames": 1
-    },
-    "happy": {
-      "frames": 4
-    },
-    "love": {
-      "frames": 1
-    },
-    "wink": {
-      "frames": 1
-    },
-    "sleepy": {
-      "frames": 2
-    },
-    "surprised": {
-      "frames": 1
-    },
-    "sad": {
-      "frames": 3
-    },
-    "dizzy": {
-      "frames": 2
-    },
-    "talk": {
-      "frames": 2
+      "poses": [
+        2
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": true
     },
     "listen": {
-      "frames": 2
+      "poses": [
+        48
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": true
     },
     "think": {
-      "frames": 2
+      "poses": [
+        31
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": true
     },
-    "yawn": {
-      "frames": 2
-    },
-    "celebrate": {
-      "frames": 3
-    },
-    "carry": {
-      "frames": 1
-    },
-    "wave": {
-      "frames": 5
-    },
-    "walk": {
-      "frames": 8
-    },
-    "cheer": {
-      "frames": 3
-    },
-    "blep": {
-      "frames": 1
-    },
-    "grumpy": {
-      "frames": 2
+    "talk": {
+      "poses": [
+        101,
+        102
+      ],
+      "frames": 2,
+      "fps": 3,
+      "loop": true
     },
     "headset": {
-      "frames": 2
+      "poses": [
+        101,
+        102
+      ],
+      "frames": 2,
+      "fps": 3,
+      "loop": true
+    },
+    "explain": {
+      "poses": [
+        40,
+        41
+      ],
+      "frames": 2,
+      "fps": 2,
+      "loop": false
+    },
+    "cheer": {
+      "poses": [
+        67
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": true
+    },
+    "happy": {
+      "poses": [
+        17,
+        19
+      ],
+      "frames": 2,
+      "fps": 3,
+      "loop": false
+    },
+    "love": {
+      "poses": [
+        55
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    "wink": {
+      "poses": [
+        60
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    "sleepy": {
+      "poses": [
+        73
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": true
+    },
+    "surprised": {
+      "poses": [
+        67
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    "sad": {
+      "poses": [
+        68
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    "dizzy": {
+      "poses": [
+        72
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    "yawn": {
+      "poses": [
+        71
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    "celebrate": {
+      "poses": [
+        51,
+        53,
+        54,
+        55,
+        80
+      ],
+      "frames": 5,
+      "fps": 4,
+      "loop": false
+    },
+    "carry": {
+      "poses": [
+        42
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    "wave": {
+      "poses": [
+        11,
+        12
+      ],
+      "frames": 2,
+      "fps": 3,
+      "loop": false
+    },
+    "walk": {
+      "poses": [
+        21,
+        23
+      ],
+      "frames": 2,
+      "fps": 6,
+      "loop": true
+    },
+    "walk_l": {
+      "poses": [
+        21,
+        23
+      ],
+      "frames": 2,
+      "fps": 6,
+      "loop": true
+    },
+    "walk_r": {
+      "poses": [
+        22,
+        24
+      ],
+      "frames": 2,
+      "fps": 6,
+      "loop": true
+    },
+    "jump": {
+      "poses": [
+        25,
+        26,
+        27,
+        28,
+        29
+      ],
+      "frames": 5,
+      "fps": 6,
+      "loop": false
+    },
+    "sword": {
+      "poses": [
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        90
+      ],
+      "frames": 10,
+      "fps": 8,
+      "loop": false
+    },
+    "blep": {
+      "poses": [
+        60
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    "grumpy": {
+      "poses": [
+        69
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    "read": {
+      "poses": [
+        36
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": true
+    },
+    "computer": {
+      "poses": [
+        35
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": true
+    },
+    "read_pages": {
+      "poses": [
+        37,
+        91,
+        92
+      ],
+      "frames": 3,
+      "fps": 2,
+      "loop": false
+    },
+    "tablet": {
+      "poses": [
+        34
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    "point": {
+      "poses": [
+        20,
+        39
+      ],
+      "frames": 2,
+      "fps": 2,
+      "loop": false
+    },
+    "confused": {
+      "poses": [
+        44
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    "facepalm": {
+      "poses": [
+        63
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    "thumbs_up": {
+      "poses": [
+        16
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    "greet": {
+      "poses": [
+        11,
+        12,
+        100
+      ],
+      "frames": 3,
+      "fps": 3,
+      "loop": false
+    },
+    "meditate": {
+      "poses": [
+        30,
+        50,
+        76
+      ],
+      "frames": 3,
+      "fps": 2,
+      "loop": false
+    },
+    "rest": {
+      "poses": [
+        74,
+        75
+      ],
+      "frames": 2,
+      "fps": 1,
+      "loop": false
+    },
+    "angry": {
+      "poses": [
+        61,
+        62,
+        69
+      ],
+      "frames": 3,
+      "fps": 2,
+      "loop": false
+    },
+    "proud": {
+      "poses": [
+        56,
+        95,
+        96
+      ],
+      "frames": 3,
+      "fps": 2,
+      "loop": false
+    },
+    "notice": {
+      "poses": [
+        3,
+        4,
+        5,
+        6,
+        9,
+        10
+      ],
+      "frames": 6,
+      "fps": 3,
+      "loop": false
+    },
+    "bow": {
+      "poses": [
+        13,
+        14
+      ],
+      "frames": 2,
+      "fps": 2,
+      "loop": false
+    },
+    "salute": {
+      "poses": [
+        15
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    "calm": {
+      "poses": [
+        18
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    "focus": {
+      "poses": [
+        32,
+        33,
+        38
+      ],
+      "frames": 3,
+      "fps": 2,
+      "loop": false
+    },
+    "scan": {
+      "poses": [
+        43,
+        45,
+        46,
+        47,
+        49
+      ],
+      "frames": 5,
+      "fps": 2,
+      "loop": false
+    },
+    "idea": {
+      "poses": [
+        52
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    "sigh": {
+      "poses": [
+        57
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    "laugh": {
+      "poses": [
+        58,
+        59
+      ],
+      "frames": 2,
+      "fps": 3,
+      "loop": false
+    },
+    "fatigue": {
+      "poses": [
+        64,
+        70
+      ],
+      "frames": 2,
+      "fps": 2,
+      "loop": false
+    },
+    "shrug": {
+      "poses": [
+        65,
+        66
+      ],
+      "frames": 2,
+      "fps": 2,
+      "loop": false
+    },
+    "breathe": {
+      "poses": [
+        77
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
+    },
+    "tea": {
+      "poses": [
+        78,
+        79
+      ],
+      "frames": 2,
+      "fps": 2,
+      "loop": false
+    },
+    "plan": {
+      "poses": [
+        93,
+        94
+      ],
+      "frames": 2,
+      "fps": 2,
+      "loop": false
+    },
+    "bandana": {
+      "poses": [
+        97,
+        98
+      ],
+      "frames": 2,
+      "fps": 2,
+      "loop": false
+    },
+    "gratitude": {
+      "poses": [
+        99
+      ],
+      "frames": 1,
+      "fps": 1,
+      "loop": false
     }
   }
 }

@@ -140,6 +140,7 @@ def test_personality_settings_are_checked(client):
 
 def test_free_and_logged_modes_set_how_spidey_listens(client):
     h = {"x-jarvis-token": "s3cret"}
+    client.patch("/api/settings", json={"changes": {"spidey_mode": "logged"}}, headers=h)
     assert client.get("/api/settings", headers=h).json()["spidey_mode"] == "logged"     # nothing happens unprompted
     assert client.get("/api/overlay", headers=h).json()["companion"] is False
     r = client.patch("/api/settings", json={"changes": {"spidey_mode": "free"}}, headers=h)

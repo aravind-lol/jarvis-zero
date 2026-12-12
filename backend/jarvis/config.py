@@ -33,26 +33,26 @@ def _known_folder(csidl: int, fallback: str) -> str:
 DEFAULTS: dict = {
     # chat = type and read (no mic, no voice, no speech models in memory: lightest) | voice = talk and hear
     "io_mode": "voice",
-    "brain_direct": True,                # every request goes straight to MausBot (False: Spidey's own command rules first)
-    "live_via": "spidey",                # calls are Spidey's own Gemini voice, in a hidden window, every request to MausBot ("mausbot": MausBot's own call window, its buttons pressed for you)
+    "brain_direct": True,                # every request goes straight to MausBot (False: Zoro's own command rules first)
+    "live_via": "spidey",                # calls are Zoro's own Gemini voice, in a hidden window, every request to MausBot ("mausbot": MausBot's own call window, its buttons pressed for you)
     "voice_live": True,                  # the talk hotkey (Ctrl+Alt+J) starts and ends the call
-    "persona": "friend",                  # how the call's voice and the brain come across: butler | friend | chief | spark (persona.py)
+    "persona": "zoro",                    # how the call's voice and the brain come across (persona.py)
     "persona_notes": "",                 # your own words on how it should talk (up to 400 characters)
     "address_as": "",                    # what it calls you ("" = the preset's own: the butler says "sir")
     "reply_length": "normal",            # how much it says at once on a call: short | normal | detailed
-    "live_voice": "Charon",              # the call's Gemini voice (persona.VOICES)
+    "live_voice": "Fenrir",              # the nearest available prebuilt voice; an exact voice needs a voice sample
     "call_idle_minutes": 5,              # an unused call hangs up after this many minutes
     "english_only": True,                # the call's voice and the brain speak and answer in English only (False: any language)
     "memory_to_voice": False,            # remembered facts stay on this laptop; true sends them to the call's voice (Gemini) at call start
-    "spidey_mode": "logged",             # logged: nothing happens unless you start it (keys, clicks); free: a companion that
+    "spidey_mode": "free",               # logged: nothing happens unless you start it (keys, clicks); free: a companion that
                                          # wanders, speaks up now and then and listens for its name (hands-free, on this laptop)
     "friend": True,                      # the call's voice talks like a friend, remembers you between calls and greets you warmly
     "call_talk": "open",                 # "hold": the call listens only while Ctrl+Q is held and the voice answers when it is let go; "open": hands-free
     "call_keys": True,                   # hold Ctrl+Q to talk on a call (muted when let go); Ctrl+Windows mutes / unmutes
-    "mode": "push_to_talk",              # push_to_talk | hands_free
+    "mode": "hands_free",                # push_to_talk | hands_free
     "listen_hotkey": "ctrl+alt+j",       # works in any window: press, speak, JARVIS answers (no wake word)
     "activation": "wake_word",           # hands-free trigger: wake_word | voice
-    "wake_word": "spidey",               # "hey spidey" (heard in the transcript; the "hey jarvis" audio model is for "jarvis")
+    "wake_word": "zoro",                 # "hey Zoro" in the transcript
     "followup_s": 15,                    # after a reply, keep talking without the wake word for this long
     "followup_min_confidence": 0.5,      # follow-ups without the wake word must be this clear (filters video audio)
     "voice_log": True,                   # write what the mic heard to data/voice.log (local, for troubleshooting)
@@ -82,7 +82,7 @@ DEFAULTS: dict = {
     },
     # Shortcuts on these desktops count as approved apps ("open valorant"), except the blocked ones.
     "shortcut_dirs": [_known_folder(0x10, "Desktop"), _known_folder(0x19, "Desktop")],
-    "blocked_shortcuts": ["ShutDown", "MinGW Installer", "JARVIS", "JARVIS Zero", "Spidey"],
+    "blocked_shortcuts": ["ShutDown", "MinGW Installer", "JARVIS", "JARVIS Zero", "Zoro"],
     "approved_sites": ["google.com", "youtube.com", "github.com", "wikipedia.org", "gmail.com", "maps.google.com"],
     "browser": "edge",                   # "edge" = JARVIS's own controllable Edge window; or "chrome", "default"
     "browser_control": True,             # let JARVIS type, click and read pages in its own Edge window
@@ -92,7 +92,7 @@ DEFAULTS: dict = {
     "site_allowlist": [],                # sites you've decided are safe even if a blocklist disagrees
     "blocklist_auto_update": True,       # refresh the free malware/phishing/scam lists once a week
     "desktop_control": True,             # click / type / press keys in apps you allowed (never terminals, password boxes…)
-    # What Spidey may do in each app, by program: off | open (open it, move its window) | full (also click and type).
+    # What Zoro may do in each app, by program: off | open (open it, move its window) | full (also click and type).
     # Set in the panel's Apps list; anything that widens this waits for your "yes". No choice yet = no clicking/typing.
     "app_permissions": {"notepad.exe": "full", "spotify.exe": "full", "mspaint.exe": "full", "calculatorapp.exe": "full"},
     "app_access": "list",                # list = only the apps above get control | any = every app the gate doesn't block
@@ -111,7 +111,7 @@ DEFAULTS: dict = {
     "cloud_ai": True,                    # Groq's free speech (hearing, Orpheus voice) when GROQ_API_KEY is in .env
     "cloud_stt_model": "whisper-large-v3-turbo",
     # Names the speech recogniser should expect (people, artists, songs). Add your own in the dashboard settings.
-    "name_hints": ["Spidey", "Hanumankind","Run It Up", "Big Dawgs", "Arijit Singh", "Rahul", "Spotify", "Valorant"],
+    "name_hints": ["Zoro", "Hanumankind","Run It Up", "Big Dawgs", "Arijit Singh", "Rahul", "Spotify", "Valorant"],
     "smart_turn": True,                  # Pipecat Smart Turn v3: a mid-sentence pause doesn't end your turn
     "wake_engine": True,                 # openWakeWord "hey jarvis" (hands-free + wake word mode)
     "smart_turn_max_ms": 2500,           # longest it waits through a pause that sounds unfinished

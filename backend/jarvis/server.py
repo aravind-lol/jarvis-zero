@@ -122,7 +122,7 @@ def build(settings: Settings, mic_factory=None, speaker_factory=None, brain=None
                        kind=lambda: getattr(getattr(S.engine, "conversation", None), "reply_kind", "chat"),
                        cues=lambda: settings.get("voice_cues") is not False)
     S.engine = Engine(settings, vad_factory(), stt, S.brain, tts, tools, **kwargs)
-    S.real_audio = mic_factory is None              # the voice models load in the background once Spidey answers
+    S.real_audio = mic_factory is None              # the voice models load in the background once Zoro answers
     S.engine.on_io_mode = lambda mode: threading.Thread(target=lambda: (_load_voice_models(), _warm_voice()),
                                                         daemon=True, name="voice-models").start() if mode == "voice" else None
     tools.summarize = S.engine.conversation.summarize
@@ -140,7 +140,7 @@ def build(settings: Settings, mic_factory=None, speaker_factory=None, brain=None
             S.brain.wake = S.mausbot_app.ensure      # MausBot closed mid-session: the next request starts it again
         S.engine.show_brain = S.engine.conversation.show_brain = S.mausbot_app.show   # approvals: up comes its window
         S.engine.mausbot_ready = lambda: S.mausbot_app.state in ("ready", "starting")
-        S.engine.team = S.engine.conversation.team = team_from_env()     # the other bots Spidey coordinates
+        S.engine.team = S.engine.conversation.team = team_from_env()     # the other bots Zoro coordinates
         S.engine.team_names = S.engine.conversation.team_names = bot_names()
         for member in S.engine.team.values():
             member.wake = S.mausbot_app.ensure
@@ -185,7 +185,7 @@ def _load_voice_models_now() -> None:
 
 def _warm_all() -> None:
     """After start-up, off the critical path: the pause detector and wake word, the local speech recogniser (voice
-    mode) and the local voice. Spidey answers while these load; until then it uses plain pause detection."""
+    mode) and the local voice. Zoro answers while these load; until then it uses plain pause detection."""
     try:
         _load_voice_models()
         stt = getattr(S.engine.stt, "local", S.engine.stt)
@@ -252,7 +252,7 @@ async def lifespan(app: FastAPI):
     if getattr(S, "real_audio", False):
         threading.Thread(target=_warm_all, daemon=True, name="voice-warm").start()
     if getattr(S, "mausbot_app", None) is not None:
-        S.mausbot_app.start_background("Spidey started")    # the brain comes up in the background with Spidey
+        S.mausbot_app.start_background("Zoro started")    # the brain comes up in the background with Zoro
     if S.settings.get("live_via") == "mausbot" and sys.platform == "win32" and not getattr(S, "no_hotkey", False):
         S.mb_adopt = asyncio.get_running_loop().create_task(_adopt_mausbot_call())
         S.mb_feed_task = asyncio.get_running_loop().create_task(_call_feed_loop())
@@ -363,7 +363,7 @@ async def status():
 
 @app.get("/api/jobs", dependencies=[Depends(auth)])
 async def jobs():
-    """Every open job across the bots Spidey coordinates (the same list the "jobs" event carries), and the team."""
+    """Every open job across the bots Zoro coordinates (the same list the "jobs" event carries), and the team."""
     conv, now = S.engine.conversation, time.monotonic()
     return {"jobs": [{"bot": j.get("bot") or "Jarvis", "topic": j["topic"].strip("“”"), "state": j["state"],
                       "seconds": int(now - j["since"])} for j in conv.jobs.values()],
@@ -382,7 +382,7 @@ async def overlay():
     tv = getattr(S.engine.tools, "tv", None) if S.engine.tools else None
     tv_on = bool(tv is not None and tv.hwnd and tv.window())      # cheap: only the remembered window is checked
     return {"cloud": brain, "live": getattr(S, "live", None) is not None or bool(getattr(S, "mb_call_on", False)),
-            "live_name": os.environ.get("LIVE_CALL_NAME") or "Spidey",
+            "live_name": os.environ.get("LIVE_CALL_NAME") or "Zoro",
             "live_muted": _call_muted(),
             "io_mode": "voice" if S.engine.voice_on() else "chat",
             "killed": S.gate.killed.is_set(), "kill_hotkey": getattr(getattr(S, "kill_switch", None), "active", None),
@@ -409,13 +409,13 @@ class ReactIn(BaseModel):
 
 @app.post("/api/react", dependencies=[Depends(auth)])
 async def react(body: ReactIn):
-    """Spidey noticed something (two hours without a break, past midnight, a new morning): a mood and maybe a meme.
+    """Zoro noticed something (two hours without a break, past midnight, a new morning): a mood and maybe a meme.
     Only the fixed moments in memes.MOMENTS; no words from outside reach the meme model."""
     from .memes import MOMENTS
     if body.moment not in MOMENTS:
         raise HTTPException(400, "unknown moment")
     if S.settings.get("companion") is False or S.settings.get("spidey_mode") != "free":
-        return {"ok": False, "reason": "companion off"}       # logged mode: Spidey never speaks up on its own
+        return {"ok": False, "reason": "companion off"}       # logged mode: Zoro never speaks up on its own
     return {"ok": S.engine.conversation.react_moment(body.moment)}
 
 
@@ -437,7 +437,7 @@ async def get_settings():
 
 @app.get("/api/apps", dependencies=[Depends(auth)])
 async def list_apps(refresh: bool = False):
-    """The panel's Apps list: every app Windows knows about, and what Spidey may do with each (off / open / full).
+    """The panel's Apps list: every app Windows knows about, and what Zoro may do with each (off / open / full).
     Changing a level goes through PATCH /api/settings (app_permissions), where anything that widens it waits for a yes."""
     from .apps import level_of, perm_key
     tools = S.engine.tools
@@ -553,7 +553,7 @@ def _propose_protected(changes: dict) -> str:
         S.audit.record(Action(kind="setting", label=names), Decision("allow"), "applied")
         S.engine.emit({"type": "settings", "settings": S.settings.all()})
         return ToolResult(f"Done, I changed {names}.")
-    prompt = f"A change to {names} is waiting. Say yes to Spidey to allow it."
+    prompt = f"A change to {names} is waiting. Say yes to Zoro to allow it."
     S.engine.conversation.pending = ToolResult("Settings change waiting for a yes.", True, prompt, apply, risk="high")
     S.audit.record(Action(kind="setting", label=names), Decision("confirm"), "proposed")
     S.engine.emit({"type": "transcript", "role": "assistant", "text": prompt})
@@ -611,12 +611,12 @@ def _validate_settings(ch: dict) -> None:
                 bad("app_permissions must map program names (like spotify.exe) to off, open or full")
             from .apps import LOCKED_EXES
             if any(k2 in LOCKED_EXES and x != "off" for k2, x in v.items()):
-                bad("terminals, system tools, AI agents and remote-control apps can't be given to Spidey")
+                bad("terminals, system tools, AI agents and remote-control apps can't be given to Zoro")
         elif key in ("shortcut_dirs", "search_dirs") and not (
                 isinstance(v, list) and len(v) <= 10 and all(isinstance(x, str) and 0 < len(x) <= 260 for x in v)):
             bad(f"{key} must be a list of up to 10 folders")
         elif key == "notes_dir" and not (isinstance(v, str) and 3 <= len(v) <= 260 and re.match(r"^[A-Za-z]:\\", v)):
-            bad("notes_dir must be a full folder path like C:\\Users\\you\\Documents\\Spidey Notes")
+            bad("notes_dir must be a full folder path like C:\\Users\\you\\Documents\\Zoro Notes")
         elif key == "persona_notes" and not (isinstance(v, str) and len(v) <= 400):
             bad("persona_notes must be text (up to 400 characters)")
         elif key == "address_as" and not (isinstance(v, str) and (v == "" or re.fullmatch(r"[A-Za-z][A-Za-z .'-]{0,23}", v))):
@@ -671,7 +671,7 @@ def _validate_settings(ch: dict) -> None:
 
 @app.patch("/api/settings", dependencies=[Depends(auth)])
 async def patch_settings(body: SettingsIn):
-    if body.changes.get("spidey_mode") in ("free", "logged"):   # the mode carries how Spidey listens
+    if body.changes.get("spidey_mode") in ("free", "logged"):   # the mode carries how Zoro listens
         body.changes = {**body.changes, "activation": "wake_word",
                         "mode": "hands_free" if body.changes["spidey_mode"] == "free" else "push_to_talk"}
     await asyncio.to_thread(_validate_settings, body.changes)
@@ -726,7 +726,7 @@ async def patch_settings(body: SettingsIn):
     S.engine.emit({"type": "settings", "settings": new})
     if pending:
         from fastapi.responses import JSONResponse
-        return JSONResponse({**new, "pending": pending, "say": "Say yes to Spidey to allow it."},
+        return JSONResponse({**new, "pending": pending, "say": "Say yes to Zoro to allow it."},
                             status_code=200 if direct else 202)
     return new
 
@@ -1110,7 +1110,7 @@ THREAD_KEEP_S = 30 * 60      # a MausBot thread idle longer than this takes 30 s
 
 
 def _load_thread() -> str | None:
-    """The MausBot thread Spidey was talking in before it stopped, if that was recent: MausBot still has it awake."""
+    """The MausBot thread Zoro was talking in before it stopped, if that was recent: MausBot still has it awake."""
     try:
         data = json.loads(THREAD_FILE.read_text(encoding="utf-8"))
         thread, at = data.get("thread"), float(data.get("at", 0))
@@ -1128,7 +1128,7 @@ def _save_thread(thread: str | None) -> None:
 
 
 async def _live_handle(text: str) -> str:
-    """A request heard on the call, done the way a typed message is: Spidey's rules first, then MausBot."""
+    """A request heard on the call, done the way a typed message is: Zoro's rules first, then MausBot."""
     S.engine.emit({"type": "transcript", "role": "user", "text": text})
     reply = " ".join([s async for s in S.engine.conversation.reply(text)])
     if reply:
@@ -1142,7 +1142,7 @@ CALL_SCRIPT = Path(__file__).with_name("mausbot_call.ps1")
 def _mausbot_call_script(action: str, bot: str = "") -> dict:
     """Presses MausBot's own call buttons ('Live call with <bot>', 'Hang up', 'Mute') or reads the call's state,
     through one mausbot_call.ps1 kept running, so a press doesn't wait for PowerShell to start."""
-    bot = bot or os.environ.get("LIVE_CALL_NAME") or "Spidey"
+    bot = bot or os.environ.get("LIVE_CALL_NAME") or "Zoro"
     driver = getattr(S, "mb_driver", None)
     if driver is None or driver.bot != bot:
         if driver is not None:
@@ -1161,7 +1161,7 @@ def _killed() -> bool:
 
 
 async def _mausbot_call(on: bool) -> str:
-    """MausBot's own Live call, started or ended from Spidey. Its window sits in a corner strip during the call."""
+    """MausBot's own Live call, started or ended from Zoro. Its window sits in a corner strip during the call."""
     if on and _killed():
         return "Everything is paused (the kill switch), sir. Say \"resume\" first."
     if on:
@@ -1198,9 +1198,9 @@ async def _mausbot_call(on: bool) -> str:
 
 
 async def _call_mute(action: str) -> None:
-    """Mute, unmute or flip the call's microphone, and keep Spidey's view of it in step."""
+    """Mute, unmute or flip the call's microphone, and keep Zoro's view of it in step."""
     live = getattr(S, "live", None)
-    if live is not None:                            # Spidey's own call: the hidden window's microphone is told
+    if live is not None:                            # Zoro's own call: the hidden window's microphone is told
         if action == "silence":                      # the kill switch: the call ends, nothing listens or speaks
             _live_end()
             return
@@ -1242,7 +1242,7 @@ def _apply_call_settings() -> None:
 
 
 def _call_any_on() -> bool:
-    """A call is on: Spidey's own voice (the hidden call window) or MausBot's (its window)."""
+    """A call is on: Zoro's own voice (the hidden call window) or MausBot's (its window)."""
     return getattr(S, "live", None) is not None or bool(getattr(S, "mb_call_on", False))
 
 
@@ -1292,7 +1292,7 @@ def _on_call_toggle() -> None:
 
 
 def _sync_call_hook() -> None:
-    """Keeps Spidey in step with MausBot's call: while it's on, Spidey's unprompted lines show as bubbles."""
+    """Keeps Zoro in step with MausBot's call: while it's on, Zoro's unprompted lines show as bubbles."""
     if getattr(S, "mb_call_on", False):
         S.engine.say_hook = lambda text: S.engine.emit({"type": "call_note", "text": text}) or True
     elif S.live is None:
@@ -1300,7 +1300,7 @@ def _sync_call_hook() -> None:
 
 
 async def _adopt_mausbot_call() -> None:
-    """At start-up: a MausBot call that is already on (started in MausBot, or before Spidey restarted) is picked up,
+    """At start-up: a MausBot call that is already on (started in MausBot, or before Zoro restarted) is picked up,
     so the hotkey's next press hangs it up and the pill shows it."""
     out = await asyncio.to_thread(_mausbot_call_script, "state")
     if out.get("on_call") and not getattr(S, "mb_call_on", False):
@@ -1325,9 +1325,9 @@ def _call_off_now() -> None:
 
 
 async def _call_feed_loop() -> None:
-    """MausBot's call followed through its message store: captions over Spidey as it goes, a call started in
+    """MausBot's call followed through its message store: captions over Zoro as it goes, a call started in
     MausBot itself picked up, and the end noticed the moment MausBot saves the call record."""
-    feed = S.mb_feed = CallFeed(os.environ.get("LIVE_CALL_NAME") or "Spidey")
+    feed = S.mb_feed = CallFeed(os.environ.get("LIVE_CALL_NAME") or "Zoro")
     try:
         while True:
             await asyncio.sleep(0.15)                 # a tiny indexed query: captions within 0.15 s
@@ -1354,7 +1354,7 @@ def _coalesce(events: list) -> list:
 
 
 def _on_call_event(ev) -> None:
-    name = os.environ.get("LIVE_CALL_NAME") or "Spidey"
+    name = os.environ.get("LIVE_CALL_NAME") or "Zoro"
     if ev.kind == "ended":
         _call_off_now()
         return
@@ -1382,7 +1382,7 @@ async def _watch_mausbot_call() -> None:
 
 
 async def _live_switch(on: bool) -> str:
-    """Start or end a call ("start a call", "hang up"): what Spidey says about it."""
+    """Start or end a call ("start a call", "hang up"): what Zoro says about it."""
     if S.settings.get("live_via") == "mausbot":
         return await _mausbot_call(on)
     if not on:
@@ -1409,8 +1409,8 @@ async def _live_switch(on: bool) -> str:
 
 
 def _on_live_caption(who: str, text: str) -> None:
-    """What was said on Spidey's own call, over the floating bot as it goes."""
-    name = os.environ.get("LIVE_CALL_NAME") or "Spidey"
+    """What was said on Zoro's own call, over the floating bot as it goes."""
+    name = os.environ.get("LIVE_CALL_NAME") or "Zoro"
     S.engine.emit({"type": "call_caption", "who": "you" if who == "you" else name, "text": text[:1200]})
 
 
@@ -1564,7 +1564,7 @@ async def call_state():
     return {"on": S.live is not None or bool(getattr(S, "mb_call_on", False)),
             "pending": bool(getattr(S, "mb_call_pending", False)),
             "muted": _call_muted(),
-            "name": os.environ.get("LIVE_CALL_NAME") or "Spidey", "via": S.settings.get("live_via") or "spidey"}
+            "name": os.environ.get("LIVE_CALL_NAME") or "Zoro", "via": S.settings.get("live_via") or "spidey"}
 
 
 class MuteBody(BaseModel):

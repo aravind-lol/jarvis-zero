@@ -121,10 +121,7 @@ DEFAULT_COSTUME = "spider" if (PET_DIR / "index.json").exists() else "classic"
 
 
 class PetFrames:
-    """The jumping spider's frames (assets/pet/frames: one strip per move, recorded from assets/pet/spidey.html, the
-    design reference's own SVG). Strips load when first used, are scaled once to the screen, and each frame is laid on
-    the see-through colour with its soft edges kept, so the outline is smooth. Squash and tilt come from the bot's own
-    moves, exactly as they did for the sphere."""
+    """Zoro's actions from one transparent atlas, with per-action playback timing."""
 
     LRU = 360
 
@@ -137,8 +134,14 @@ class PetFrames:
         self.feet = idx["feet_y"] * k                            # soles, from the top of a frame
         hx, hy, hr = idx["head"]
         self.head = (hx * k, hy * k, hr * k)                     # head centre and radius inside a frame
-        self.counts = {n: v["frames"] for n, v in idx["strips"].items()}
+        self.actions = idx["strips"]
+        self.poses = idx.get("poses", {})
+        self.counts = {n: v["frames"] for n, v in self.actions.items()}
+        self.atlas_path = PET_DIR / idx["atlas"]
+        self.atlas = None
+        self.cell = (cw, ch)
         self.strips: dict = {}
+        self.pose_cache: dict = {}
         self.cache: "OrderedDict" = OrderedDict()
         self.key_rgb = tuple(int(KEY[i:i + 2], 16) for i in (1, 3, 5))
 
@@ -146,11 +149,26 @@ class PetFrames:
         f = self.strips.get(name)
         if f is None:
             from PIL import Image
-            sheet = Image.open(PET_DIR / f"{name}.png").convert("RGBA")
+            if self.atlas is None:
+                self.atlas = Image.open(self.atlas_path).convert("RGBA")
+            sheet = self.atlas
             n = self.counts[name]
-            fw = sheet.width // n
-            f = self.strips[name] = [sheet.crop((i * fw, 0, (i + 1) * fw, sheet.height)).resize((self.w, self.h), Image.LANCZOS)
-                                     for i in range(n)]
+            fw, fh = self.cell
+            action = self.actions[name]
+            if "poses" in action:
+                frames = []
+                for pose_id in action["poses"]:
+                    if pose_id not in self.pose_cache:
+                        pose = self.poses[str(pose_id)]
+                        x, y = pose["column"] * fw, pose["row"] * fh
+                        self.pose_cache[pose_id] = sheet.crop((x, y, x + fw, y + fh)).resize(
+                            (self.w, self.h), Image.LANCZOS)
+                    frames.append(self.pose_cache[pose_id])
+                f = self.strips[name] = frames
+            else:
+                y = action["row"] * fh
+                f = self.strips[name] = [sheet.crop((i * fw, y, (i + 1) * fw, y + fh))
+                                         .resize((self.w, self.h), Image.LANCZOS) for i in range(n)]
         return f
 
     def warm(self) -> bool:
@@ -161,10 +179,13 @@ class PetFrames:
                 return True
         return False
 
-    def image(self, name: str, t: float, sy: float = 1.0, tilt: float = 0.0):
+    def image(self, name: str, t: float, sy: float = 1.0, tilt: float = 0.0, duration: float | None = None):
         from PIL import Image, ImageTk
         frames = self.frames(name)
-        i = int(t * self.fps) % len(frames)
+        if duration and not self.actions[name].get("loop", True):
+            i = min(len(frames) - 1, max(0, int(t / duration * len(frames))))
+        else:
+            i = int(t * self.actions[name].get("fps", self.fps)) % len(frames)
         sy, tilt = round(sy, 2), int(round(tilt / 3) * 3) % 360
         key = (name, i, sy, tilt)
         hit = self.cache.get(key)
@@ -468,11 +489,11 @@ VERBS = {"drink", "eat", "take", "call", "go", "check", "stretch", "study", "sle
 # Things you might say that earn heart eyes.
 LOVE_WORDS = re.compile(r"\b(?:thanks?|thank you|thx|love you|love it|cute|awesome|good (?:job|boy|bot)|"
                                       r"you'?re the best|great job|well done|nice one)\b", re.I)
-# How spidey shows each mood Spidey reacts with (backend/jarvis/memes.py MOODS) — its body language for the meme
-MOOD_ANIM = {"happy": "happy", "laughing": "wiggle", "excited": "celebrate", "proud": "celebrate", "love": "love",
-             "sad": "peek", "tired": "yawn", "annoyed": "shake", "confused": "tilt", "surprised": "surprised",
-             "thinking": "tilt", "smug": "wink", "scared": "dizzy", "awkward": "peek", "bored": "yawn", "agree": "nod",
-             "disagree": "shake", "waiting": "yawn", "chaos": "spin", "wholesome": "love"}
+# How spidey shows each mood Zoro reacts with (backend/jarvis/memes.py MOODS) — its body language for the meme
+MOOD_ANIM = {"happy": "happy", "laughing": "laugh", "excited": "celebrate", "proud": "proud", "love": "love",
+             "sad": "sad", "tired": "fatigue", "annoyed": "angry", "confused": "confused", "surprised": "surprised",
+             "thinking": "think", "smug": "wink", "scared": "surprised", "awkward": "shrug", "bored": "sigh",
+             "agree": "thumbs_up", "disagree": "grumpy", "waiting": "think", "chaos": "dizzy", "wholesome": "love"}
 
 
 def _mixf(a, b, f):
@@ -489,7 +510,7 @@ class Link(threading.Thread):
         self.token = _token()
         self.events: queue.Queue = queue.Queue()      # transcripts and send errors, handled on the Tk thread
         self.cloud_reason = ""                        # why not: "starting" while MausBot comes up in the background
-        self.live, self.live_name = False, "Spidey"   # a live call is on (Spidey's or MausBot's own), and with whom
+        self.live, self.live_name = False, "Zoro"   # a live call is on (Zoro's or MausBot's own), and with whom
         self.live_muted = False                       # the call's microphone is muted (Ctrl+Q let go, or Ctrl+Windows)
         self.cloud: bool | None = None                # JARVIS's brain, MausBot: answering (True), not reachable (False), unknown
         self.edge_media: dict = {}                    # what JARVIS's Edge is playing: {"playing", "title"}
@@ -596,7 +617,7 @@ class Link(threading.Thread):
                         info = json.loads(r.read())
                     self.cloud, self.edge_media = bool(info.get("cloud")), info.get("media") or {}
                     self.cloud_reason = str(info.get("cloud_reason") or "")
-                    self.live, self.live_name = bool(info.get("live")), str(info.get("live_name") or "Spidey")
+                    self.live, self.live_name = bool(info.get("live")), str(info.get("live_name") or "Zoro")
                     self.live_muted = bool(info.get("live_muted"))
                     self.io_mode = info.get("io_mode", self.io_mode)
                     self.killed = bool(info.get("killed", self.killed))
@@ -656,7 +677,7 @@ class Bot:
         root.configure(bg=KEY)
         self.c = tk.Canvas(root, width=self.w, height=self.h, bg=KEY, highlightthickness=0, bd=0)
         self.c.pack()
-        self.wander = tk.BooleanVar(root, value=True)          # strolls, swings and perches on its own
+        self.wander = tk.BooleanVar(root, value=True)          # strolls, jumps and perches on its own
         self.costume = tk.StringVar(root, value=DEFAULT_COSTUME)  # right-click → Costume
         self.rctrl = tk.BooleanVar(root, value=True)            # tap Right Ctrl on its own: open/close the chat bar
         self.panel = None                                       # JARVIS's small panel (jarvis_panel.Panel)
@@ -699,8 +720,8 @@ class Bot:
         combo = "Right Ctrl" if self.rctrl_tap and self.rctrl_tap.active else \
             self.chat_hotkey.active.title().replace("+", " + ") if self.chat_hotkey and self.chat_hotkey.active else ""
         self.menu.add_command(label="Chat with me" + (f"   ({combo})" if combo else ""), command=self.open_bar)
-        self.menu.add_command(label="Open Spidey panel", command=self.open_panel)
-        self.menu.add_command(label="Apps Spidey may use…", command=lambda: (self.open_panel(), self.panel.open_apps()))
+        self.menu.add_command(label="Open Zoro panel", command=self.open_panel)
+        self.menu.add_command(label="Apps Zoro may use…", command=lambda: (self.open_panel(), self.panel.open_apps()))
         self.menu.add_command(label="Picture board", command=lambda: self.get_board().open_empty())
         self.tv_var = tk.BooleanVar(root, value=False)
         self.menu.add_checkbutton(label="Mini TV", variable=self.tv_var,
@@ -710,16 +731,16 @@ class Bot:
                                   command=lambda: (self.status.send("memes on" if self.memes_var.get() else "stop the memes"),
                                                    None if self.memes_var.get() or self.memes is None else self.memes.hide()))
         tricks = tk.Menu(self.menu, tearoff=0)
-        tricks.add_command(label="Shoot a web at the mouse", command=lambda: self.shoot_web())
-        tricks.add_command(label="Hang upside down", command=lambda: self.hang())
+        tricks.add_command(label="Sword flourish", command=lambda: self.react("sword"))
+        tricks.add_command(label="Jump", command=lambda: self.react("hop", n=2))
         tricks.add_command(label="Barrel roll", command=lambda: self.react("spin"))
         tricks.add_command(label="Show all animations", command=self.run_showcase)
         self.menu.add_cascade(label="Tricks", menu=tricks)
         self.mode_var = tk.StringVar(root, value=self.status.io_mode)
         modes = tk.Menu(self.menu, tearoff=0)
-        modes.add_radiobutton(label="Chat: I type, Spidey answers in text (lightest)", value="chat",
+        modes.add_radiobutton(label="Chat: I type, Zoro answers in text (lightest)", value="chat",
                               variable=self.mode_var, command=lambda: self.set_mode("chat"))
-        modes.add_radiobutton(label="Voice: I talk, Spidey talks back", value="voice",
+        modes.add_radiobutton(label="Voice: I talk, Zoro talks back", value="voice",
                               variable=self.mode_var, command=lambda: self.set_mode("voice"))
         self.menu.add_cascade(label="Mode", menu=modes)
         self.screen_var = tk.BooleanVar(root, value=self.status.screen_reading)
@@ -763,7 +784,8 @@ class Bot:
         self.fling: dict | None = None                          # thrown: sliding with momentum
         self.drag_samples: list[tuple[float, int, int]] = []
         self.perch: dict | None = None                          # sitting on top of another app's window
-        self.next_wander = 40.0
+        self.next_wander = 45.0
+        self.wander_side = 1
         self.ptr, self.ptr_moved_at, self.ptr_t = (0, 0), -99.0, 0.0
         self.ptr_dist, self.flinch_cool = 1e9, 0.0
         self.away_for, self.present_at, self.last_yawn = 0.0, 0.0, -99.0
@@ -863,8 +885,6 @@ class Bot:
             if abs(e.x_root - px) > 4 or abs(e.y_root - py) > 4:
                 if not self.moved:
                     self.close_ring()
-                    if self.hanging:                              # pulled down off its web
-                        self.hanging, self.action = False, None
                 self.moved = True
             nx, ny = e.x_root - self.drag[0], e.y_root - self.drag[1]
             self.drag_dist += abs(nx - self.x) + abs(ny - self.y)
@@ -893,9 +913,6 @@ class Bot:
         self._save_pos()
         px, py = getattr(self, "press_at", (e.x_root, e.y_root))
         if abs(e.x_root - px) < 4 and abs(e.y_root - py) < 4:   # a click, not a drag
-            if self.hanging:                                     # tapped while hanging: drops back home
-                self._end_hang()
-                return
             self.react("hop", n=1)
             if self.alert_text:
                 self.dismiss()
@@ -947,7 +964,7 @@ class Bot:
         return self.island
 
     def _point_at(self, rect):
-        """The guide's target: leap beside it and shoot a web onto it (the ring around it comes from Spidey's highlight
+        """The guide's target: leap beside it and shoot a web onto it (the ring around it comes from Zoro's highlight
         events). Only a picture on the screen: nothing is clicked."""
         try:
             l, t, r, b = (int(v) for v in rect)
@@ -961,7 +978,7 @@ class Bot:
         y = min(max(cy - self.h // 2 - int(30 * s), wa[1]), wa[3] - self.h)
         if self.perch:
             self.perch = None
-        self.travel(x, y, "leap", then=lambda: self.root.after(120, lambda: self.shoot_web((cx, cy))))
+        self.travel(x, y, "leap", then=lambda: self.root.after(120, lambda: self.react("point")))
 
     def get_memes(self):
         """The meme panel (spidey's reaction to each moment, as a meme). Made once, then shown and hidden."""
@@ -1034,7 +1051,7 @@ class Bot:
         """Right-click → Mode. JARVIS answers with an io_mode event, which updates the menu and shows a bubble."""
         if not self.status.online:
             self.mode_var.set(self.status.io_mode)
-            self.show_bubble("My brain isn't answering right now. Is the Spidey server running?", hide_after=6)
+            self.show_bubble("My brain isn't answering right now. Is the Zoro server running?", hide_after=6)
             return
         self.status.post("/api/settings", {"changes": {"io_mode": mode}}, method="PATCH")
 
@@ -1044,7 +1061,7 @@ class Bot:
         want = self.screen_var.get()
         if not self.status.online:
             self.screen_var.set(self.status.screen_reading)
-            self.show_bubble("My brain isn't answering right now. Is the Spidey server running?", hide_after=6)
+            self.show_bubble("My brain isn't answering right now. Is the Zoro server running?", hide_after=6)
             return
         self.status.send("you can look at the screen again" if want else "stop looking at the screen")
 
@@ -1190,7 +1207,7 @@ class Bot:
             return
         self.entry.delete(0, "end")
         if not self.status.online:
-            self.show_bubble("My brain isn't answering right now. Is the Spidey server running?", hide_after=6)
+            self.show_bubble("My brain isn't answering right now. Is the Zoro server running?", hide_after=6)
             self.react("shake")
             return
         self.react("nod")                                       # got it
@@ -1201,7 +1218,7 @@ class Bot:
     def _ask(self, text: str, confirm: bool = False):
         """Send something to JARVIS for you (typed, a bubble button, a dropped link) and show its reply."""
         if not self.status.online:
-            self.show_bubble("My brain isn't answering right now. Is the Spidey server running?", hide_after=6)
+            self.show_bubble("My brain isn't answering right now. Is the Zoro server running?", hide_after=6)
             self.react("shake")
             return
         self.chat_active, self.chat_reply, self.chat_sent_at = True, [], time.monotonic()
@@ -1232,6 +1249,8 @@ class Bot:
                     self.board.hide()
                 continue
             if ev.get("type") == "task":                        # a multi-step job moved on (the pill shows it)
+                if ev.get("on") and self.action and "to" in self.action:
+                    self.action = None
                 panel = self.panel if self.panel is not None and self.panel.alive else None
                 if panel and ev.get("plan"):
                     panel.on_event(ev)
@@ -1240,6 +1259,8 @@ class Bot:
                     self.react("nod")
                 continue
             if ev.get("type") in ("research", "apps_changed"):  # research mode's progress; the Apps list changed
+                if ev.get("type") == "research" and ev.get("on") and self.action and "to" in self.action:
+                    self.action = None
                 panel = self.panel if self.panel is not None and self.panel.alive else None
                 if panel:
                     panel.on_event(ev)
@@ -1268,7 +1289,7 @@ class Bot:
                 self.poke()
                 self.react({"break": "celebrate", "focus": "hop"}.get(ev.get("phase"), "nod"), awake=True)
                 continue
-            if ev.get("type") == "mood":                        # Spidey's feeling about this moment: act it out
+            if ev.get("type") == "mood":                        # Zoro's feeling about this moment: act it out
                 self.quick_mood = str(ev.get("mood") or "")
                 if self.quick_mood in MOOD_ANIM and not self.alert_text:
                     self.poke()
@@ -1277,9 +1298,6 @@ class Bot:
             if ev.get("type") == "meme":                        # …and the meme for it, beside spidey
                 if self.status.memes_on:
                     self.get_memes().on_event(ev)
-                    mood = str(ev.get("mood") or "")
-                    if mood in MOOD_ANIM and not self.alert_text:   # react again: its own take, or a wink if the same
-                        self.react(MOOD_ANIM[mood] if mood != self.quick_mood else "wink", awake=True)
                 continue
             panel = self.panel if self.panel is not None and self.panel.alive else None
             if panel:
@@ -1295,7 +1313,7 @@ class Bot:
                 self.show_bubble("Stopped. I won't touch anything until you say resume.", hide_after=6)
             elif ev.get("type") == "resume":
                 self.poke()
-                self.react("nod")
+                self.react("thumbs_up")
                 self.show_bubble("Okay, I'm back.", hide_after=3)
             elif ev.get("type") == "call_caption":              # MausBot's call: what you asked, its answer, its steps
                 self.poke()
@@ -1310,13 +1328,13 @@ class Bot:
                     hold = max(6, min(30, len(text) / 15))
                     self._answer_until = time.monotonic() + hold + len(text) / 40   # typing time + reading time
                     self.show_bubble(text, typed=True, hide_after=hold)
-            elif ev.get("type") == "call_note":                 # during a call: Spidey's own news, shown not spoken
+            elif ev.get("type") == "call_note":                 # during a call: Zoro's own news, shown not spoken
                 self.poke()
                 self.show_bubble(str(ev.get("text", ""))[:400], hide_after=7)
             elif ev.get("type") == "send_error":
                 self.chat_active = False
                 self.show_bubble("Hmm, that didn't reach my brain. Try again in a moment?", hide_after=6)
-                self.react("shake")
+                self.react("facepalm")
             elif ev.get("type") == "open_chat":                 # talk shortcut in chat mode: type instead
                 if panel:
                     panel.lift()
@@ -1326,6 +1344,8 @@ class Bot:
                     self.open_bar()
             elif ev.get("type") == "typing":                    # typing mode on/off ("type" … "end")
                 on, where = bool(ev.get("on")), str(ev.get("where") or "a window")[:30]
+                if on and self.action and "to" in self.action:
+                    self.action = None
                 if on and not int(ev.get("count") or 0):        # just switched on (not each piece typed)
                     if panel:
                         panel.on_event({"type": "note", "text": f"Typing mode: everything goes into {where} until “end”"})
@@ -1342,7 +1362,7 @@ class Bot:
                 self.mode_var.set(ev.get("mode", "voice"))
                 if panel:
                     panel.on_event({"type": "note", "text": "Chat mode: answers in text, no voice" if ev.get("mode") == "chat"
-                                    else "Voice mode: Spidey talks again"})
+                                    else "Voice mode: Zoro talks again"})
                 elif not self.chat_active:
                     self.poke()
                     self.react("nod")
@@ -1376,7 +1396,7 @@ class Bot:
                         [("Yes", lambda: self._ask("yes", confirm=True)), ("No", lambda: self._ask("no", confirm=True))]
                     said = " ".join(self.turn_reply) or str(ev["prompt"])
                     self.poke()
-                    self.react("tilt")
+                    self.react("confused")
                     self.show_bubble(said, choices=choices, typed=True, copy=True)
                 elif self.bub and self.bub.get("choices") and not self.chat_active:
                     self.hide_bubble()
@@ -1632,7 +1652,7 @@ class Bot:
             self.pill.geometry(f"{pw}x{ph}+{px}+{py}")
 
     # ---- quick actions: hover over spidey for a moment and four buttons pop out above its head ----
-    RING = [("talk", "Talk to Spidey"), ("timer", "Set a timer"), ("hush", "Stop talking"), ("home", "Open Spidey panel")]
+    RING = [("talk", "Talk to Zoro"), ("timer", "Set a timer"), ("hush", "Stop talking"), ("home", "Open Zoro panel")]
     RING_ANGLES = (-165, -115, -65, -15)                        # degrees round the head, left to right
 
     def _rest_cy(self) -> float:
@@ -1737,7 +1757,7 @@ class Bot:
             self.open_bar(prefill="Set a timer for ")
             return
         if not self.status.online:
-            self.show_bubble("My brain isn't answering right now. Is the Spidey server running?", hide_after=6)
+            self.show_bubble("My brain isn't answering right now. Is the Zoro server running?", hide_after=6)
             self.react("shake")
         elif kind == "talk" and self.status.io_mode == "chat":
             self.open_bar()                                     # chat mode: the mic stays off, so type instead
@@ -1890,7 +1910,6 @@ class Bot:
             self.icon_font = ICON_FONT if ICON_FONT in tkfont.families() else "Segoe MDL2 Assets"
         except Exception:
             self.icon_font = ICON_FONT
-        self.i_thread = c.create_line(0, 0, 0, 0, fill=THREAD, width=max(1, round(1.2 * s)), state="hidden")
         self.i_shadow = c.create_oval(0, 0, 0, 0, fill=SHADOW, outline="")
         self.i_ring = c.create_oval(0, 0, 0, 0, outline=GLOW, width=max(2, round(2 * s)), state="hidden")
         self.i_sphere = c.create_image(self.cx, 0, image=self._sphere(1, 0), anchor="s")
@@ -1909,7 +1928,6 @@ class Bot:
         self.look = [0.0, 0.0]                                  # eased eye direction
         self.next_glance, self.glance = 2.0, (0.0, 0.0)
         self.action: dict | None = None                         # current little performance (hop, tilt, spin, …)
-        self.next_idle = 5.0
         self.particles: list[dict] = []
         self.last_activity = 0.0
         self.sleepy = False
@@ -1944,33 +1962,49 @@ class Bot:
         self.c.itemconfigure(self.i_sphere, anchor="center" if on else "s")
 
     # which recorded move plays for what the bot is doing (its own hops, tilts and spins move the whole body)
-    PET_ACTIONS = {"hop": "happy", "wake": "idle", "land": "idle", "tilt": "idle", "wiggle": "happy", "happy": "happy",
-                   "surprised": "surprised", "spin": "happy", "swing": "wave", "wink": "wink", "shake": "grumpy",
+    PET_ACTIONS = {"hop": "jump", "wake": "greet", "land": "idle", "tilt": "confused", "wiggle": "happy", "happy": "happy",
+                   "surprised": "surprised", "spin": "happy", "wink": "wink", "shake": "grumpy",
                    "nod": "happy", "dizzy": "dizzy", "love": "love", "yawn": "yawn", "celebrate": "celebrate",
-                   "blep": "blep", "lick": "blep", "walk": "walk", "swing_to": "wave", "leap": "surprised",
-                   "flinch": "surprised", "shoot": "cheer", "hang": "idle", "peek": "idle"}
+                   "blep": "blep", "lick": "blep", "walk": "walk", "leap": "jump", "wave": "wave",
+                   "flinch": "surprised", "shoot": "sword", "sword": "sword", "peek": "idle",
+                   "read": "read", "computer": "computer", "point": "point", "confused": "confused",
+                   "facepalm": "facepalm", "thumbs_up": "thumbs_up", "greet": "greet",
+                   "meditate": "meditate", "rest": "rest", "angry": "angry", "proud": "proud",
+                   "notice": "notice", "bow": "bow", "salute": "salute", "calm": "calm",
+                   "focus": "focus", "scan": "scan", "idea": "idea", "sigh": "sigh",
+                   "laugh": "laugh", "fatigue": "fatigue", "shrug": "shrug", "breathe": "breathe",
+                   "tea": "tea", "plan": "plan", "bandana": "bandana", "gratitude": "gratitude"}
     PET_MODES = {"happy": "happy", "love": "love", "wink": "wink", "sleepy": "sleepy"}
     PET_STATES = {"listening": "listen", "thinking": "think", "speaking": "talk", "alert": "cheer"}
 
-    def _pet_strip(self, state: str, mode: str, open_: float) -> tuple[str, float]:
-        """(strip, its clock) for this frame."""
+    def _pet_strip(self, state: str, mode: str, open_: float) -> tuple[str, float, float | None]:
+        """One action, its clock, and an optional one-shot duration for this frame."""
         t = time.monotonic() - self.t0
         if self.drag and self.moved:
-            return "carry", t
+            return "carry", t, None
         if self.fling:
-            return "surprised", t
-        if self.action and self.action["name"] in self.PET_ACTIONS and not (self.sleepy and self.action["name"] == "yawn"):
-            return self.PET_ACTIONS[self.action["name"]], t - self.action["start"]
-        if mode in self.PET_MODES:
-            return self.PET_MODES[mode], t
+            return "surprised", t, None
         if state == "speaking" and getattr(self.status, "live", False):
-            return "headset", t                                  # on a call: headset on, talking
+            return "headset", t, None
+        if state in ("listening", "speaking", "alert"):
+            return self.PET_STATES[state], t, None
+        if getattr(self.status, "typing_where", "") or (getattr(self.status, "task", {}) or {}).get("on"):
+            return "computer", t, None
+        if (getattr(self.status, "research", {}) or {}).get("on") or \
+                getattr(self.status, "looking_until", 0) > time.monotonic():
+            return "read", t, None
         if state in self.PET_STATES:
-            return self.PET_STATES[state], t
+            return self.PET_STATES[state], t, None
+        if self.action and self.action["name"] == "walk":
+            return ("walk_r" if self.action.get("side", 1) > 0 else "walk_l"), t - self.action["start"], None
+        if self.action and self.action["name"] in self.PET_ACTIONS and not (self.sleepy and self.action["name"] == "yawn"):
+            return self.PET_ACTIONS[self.action["name"]], t - self.action["start"], self.action["dur"]
+        if mode in self.PET_MODES:
+            return self.PET_MODES[mode], t, None
         if open_ < 0.5:
-            return "blink", t
+            return "blink", t, None
         lx = self.look[0]
-        return ("idle_l" if lx < -0.03 else "idle_r" if lx > 0.03 else "idle"), t
+        return ("idle_l" if lx < -0.03 else "idle_r" if lx > 0.03 else "idle"), t, None
 
     @staticmethod
     def _warm_poses() -> list:
@@ -2253,7 +2287,7 @@ class Bot:
 
     def _summarize_file(self, p: Path):
         if not self.status.online:
-            self.show_bubble("My brain isn't answering right now. Is the Spidey server running?", hide_after=6)
+            self.show_bubble("My brain isn't answering right now. Is the Zoro server running?", hide_after=6)
             self.react("shake")
             return
         try:
@@ -2268,107 +2302,24 @@ class Bot:
         self.show_bubble(f"Reading {p.name}…{note}", typed=True)
         self.status.post("/api/summarize", {"name": p.name, "text": text})
 
-    # ---- tricks: shoot a web at the mouse, hang upside down from the top of the screen ----
+    # ---- Zoro's character action ----
     def shoot_web(self, target: tuple[int, int] | None = None):
-        """Thwip! A web line shoots out to the mouse pointer, sticks there for a moment and reels back in. It's drawn
-        in its own click-through window, so it never gets in the way of a click."""
-        if self.web is not None or not self.shown or self.hanging:
-            return
-        s = self.s
-        px, py = target or self.root.winfo_pointerxy()
-        sx0, sy0 = self.x + self.cx, round(self.y + self._rest_cy())
-        if math.hypot(px - sx0, py - sy0) < self.r * 2.5:
-            return
-        m = int(14 * s)
-        x0, y0 = min(px, sx0) - m, min(py, sy0) - m
-        win = tk.Toplevel(self.root)
-        win.overrideredirect(True)
-        win.attributes("-topmost", True)
-        win.attributes("-transparentcolor", KEY)
-        win.configure(bg=KEY)
-        win.geometry(f"{abs(px - sx0) + 2 * m}x{abs(py - sy0) + 2 * m}+{x0}+{y0}")
-        c = tk.Canvas(win, width=abs(px - sx0) + 2 * m, height=abs(py - sy0) + 2 * m, bg=KEY, highlightthickness=0, bd=0)
-        c.pack()
-        click_through(win)
-        lw = max(1, round(1.4 * s))
-
-        def strand(**kw):        # a light thread with a dark edge, so it shows on white pages and dark ones alike
-            return [c.create_line(0, 0, 0, 0, fill=WEB_EDGE, width=lw + 2, capstyle="round", **kw),
-                    c.create_line(0, 0, 0, 0, fill=THREAD, width=lw, capstyle="round", **kw)]
-        self.web = {"win": win, "c": c, "line": strand(smooth=True),
-                    "splat": [strand(state="hidden") for _ in range(8)],
-                    "from": (sx0 - x0, sy0 - y0), "to": (px - x0, py - y0), "start": time.monotonic()}
-        side = 1 if px > sx0 else -1
-        self.glance, self.next_glance = (0.09 * side, 0.07 * (1 if py > sy0 else -1)), time.monotonic() - self.t0 + 1.2
-        self.poke()
-        self.react("shoot", side=side)
-
-    def _update_web(self):
-        wb = self.web
-        if not wb:
-            return
-        age, s = time.monotonic() - wb["start"], self.s
-        if age > 1.0:
-            wb["win"].destroy()
-            self.web = None
-            return
-        (fx, fy), (tx, ty) = wb["from"], wb["to"]
-        d = math.hypot(tx - fx, ty - fy) or 1
-        fx, fy = fx + (tx - fx) / d * self.r * 0.8, fy + (ty - fy) / d * self.r * 0.8     # from the edge of its head
-        k = _ease(age / 0.16) if age < 0.16 else 1.0 if age < 0.72 else 1 - _ease((age - 0.72) / 0.26)
-        ex, ey = fx + (tx - fx) * k, fy + (ty - fy) * k
-        sag = 0 if age < 0.72 else math.sin(math.pi * k) * 10 * s   # goes slack as it reels in
-        c = wb["c"]
-        for item in wb["line"]:
-            c.coords(item, round(fx), round(fy), round((fx + ex) / 2), round((fy + ey) / 2 + sag), round(ex), round(ey))
-        stuck = 0.16 <= age < 0.72
-        g = min(1.0, (age - 0.16) / 0.08) if stuck else 0
-        for i, pair in enumerate(wb["splat"]):                   # the splat where it sticks
-            a = i / len(wb["splat"]) * 2 * math.pi + 0.3
-            L = (5 + 2 * (i % 2)) * s * g
-            for item in pair:
-                if stuck:
-                    c.coords(item, round(tx), round(ty), round(tx + L * math.cos(a)), round(ty + L * math.sin(a)))
-                c.itemconfigure(item, state="normal" if stuck else "hidden")
-        if stuck:
-            for pair in wb["splat"]:                             # light strands over all the dark edges
-                c.tag_raise(pair[1])
-
-    def hang(self):
-        """Leaps up to the top of the screen and hangs there upside down on a web line for a while (a tap, a drag
-        or the time running out brings it home)."""
-        if self.hanging or self.drag or self.fling:
-            return
-        l, t, r, b = self._bounds()
-        self.perch = None
-        self.travel(min(max(self.x, l), r), t, "leap", then=self._start_hang)
-
-    def _start_hang(self):
-        self.hanging = True
-        dur = random.uniform(7, 11)
-        self.react("hang", dur=dur)
-        self.hang_job = self.root.after(int(dur * 1000), lambda: self.hanging and self._end_hang())
-
-    def _end_hang(self):
-        if getattr(self, "hang_job", None):
-            self.root.after_cancel(self.hang_job)
-            self.hang_job = None
-        self.hanging = False
-        if self.action and self.action["name"] == "hang":
-            self.action = None
-        self.travel(*self.home, style="leap")
+        """Compatibility with older guide calls: perform a sword flourish."""
+        self.react("sword")
 
     # ---- little performances ----
     DURATIONS = {"land": 0.45, "tilt": 1.7, "wiggle": 1.1, "happy": 1.6, "wake": 0.9, "surprised": 0.7, "spin": 0.9,
-                 "swing": 3.2, "wink": 1.1, "shake": 0.6, "nod": 0.8, "dizzy": 2.2, "love": 2.2, "yawn": 1.8,
-                 "celebrate": 1.3, "peek": 2.4, "blep": 1.8, "lick": 1.4, "flinch": 0.7, "shoot": 1.0}
+                 "wink": 1.1, "shake": 0.6, "nod": 0.8, "dizzy": 2.2, "love": 2.2, "yawn": 1.8,
+                 "celebrate": 1.3, "peek": 2.4, "blep": 1.8, "lick": 1.4, "flinch": 0.7, "shoot": 1.0,
+                 "sword": 1.2}
 
     def react(self, name: str, **extra):
         """Start an animation: hop, land, tilt, wiggle, happy, wake, surprised, spin, swing, wink, shake, nod,
         dizzy, love, yawn, celebrate, peek."""
         t = time.monotonic() - self.t0
         dur = extra.get("dur") or (0.42 * extra.get("n", 2) if name == "hop" else self.DURATIONS.get(name, 1.0))
-        self.action = {"name": name, "start": t, "dur": dur, "side": random.choice((-1, 1)), **extra}
+        side = 1 if self.ptr[0] >= self.x + self.cx else -1
+        self.action = {"name": name, "start": t, "dur": dur, "side": side, **extra}
         after = self.root.after
         if name == "happy":
             for i in range(3):
@@ -2409,8 +2360,9 @@ class Bot:
             self.hover_since = None
 
     def travel(self, x: float, y: float, style: str = "walk", then=None, clamp: bool = True):
-        """Move the whole window somewhere: 'walk' (little hops), 'swing_to' (on a web line, dipping in the middle)
-        or 'leap' (a big arc with a flip). then() runs on arrival."""
+        """Move the whole window by walking or leaping. then() runs on arrival."""
+        if style == "swing_to":  # older callers use this name; Zoro leaps instead.
+            style = "leap"
         tx, ty = self._clamp(x, y) if clamp else (round(x), round(y))
         dx, dist = tx - self.x, math.hypot(tx - self.x, ty - self.y)
         if dist < 3:
@@ -2418,7 +2370,7 @@ class Bot:
                 then()
             return
         hops = max(2, min(8, round(dist / (16 * self.s))))
-        dur = {"walk": 0.34 * hops, "swing_to": 1.8, "leap": 1.2}[style]
+        dur = {"walk": 0.34 * hops, "leap": 1.2}[style]
         self.react(style, n=hops, dur=dur, frm=(self.x, self.y), to=(tx, ty), side=1 if dx >= 0 else -1, then=then)
 
     def _travel_step(self, t: float):
@@ -2432,9 +2384,6 @@ class Bot:
             n = a["n"]
             u = (min(n - 1, int(p * n)) + _ease(((p * n) % 1.0 if p < 1 else 1.0) / 0.88)) / n
             off = 0.0
-        elif a["name"] == "swing_to":
-            u = _ease(p)
-            off = math.sin(math.pi * u) * 22 * s                 # swings low through the middle
         else:                                                    # leap
             u = _ease((p - 0.15) / 0.7)
             off = -math.sin(math.pi * u) * min(80 * s, 26 * s + 0.15 * abs(tx - fx))
@@ -2556,10 +2505,6 @@ class Bot:
                 self.spawn("!")
         elif name == "spin":                                     # a full barrel roll with a little hop
             out.update(tilt=360 * side * ease(p), raw_tilt=True, lift=6 * s * math.sin(math.pi * p), mode="happy")
-        elif name == "swing":                                    # hangs from a web line and swings like a pendulum
-            amp = 6 * s * fade
-            out.update(dx=amp * math.sin(p * 3 * 2 * math.pi), lift=5 * s * fade, thread=True,
-                       tilt=-10 * fade * math.sin(p * 3 * 2 * math.pi), sy=1 + 0.04 * fade, blush=True)
         elif name == "wink":
             out.update(mode="wink", blush=True, tilt=4 * side * fade)
         elif name == "shake":                                    # "nope" / "that didn't work"
@@ -2590,10 +2535,6 @@ class Bot:
                 else 1 + 0.04 * math.sin(math.pi * (q - 0.12) / 0.76)
             out["tilt"] = 6 * side * fade
             self.glance, self.next_glance = (0.08 * side, 0.0), t + 0.6
-        elif name == "swing_to":                                 # web-swinging to a new spot
-            out.update(thread=True, tilt=-16 * side * math.sin(math.pi * p), sy=1 + 0.05 * fade, blush=True,
-                       mode="happy" if 0.3 < p < 0.7 else "")
-            self.glance, self.next_glance = (0.08 * side, 0.0), t + 0.6
         elif name == "leap":                                     # crouch, flip through the air, land
             if p < 0.15:
                 out["sy"] = 1 - 0.14 * math.sin(math.pi * p / 0.3)
@@ -2605,15 +2546,9 @@ class Bot:
         elif name == "flinch":                                   # something came flying at it: ducks back
             k = math.sin(math.pi * min(1.0, p * 2.2)) * (1 - p)
             out.update(dx=-a.get("away", side) * 7 * s * k, sy=1 - 0.12 * k, grow=1 + 0.3 * k, tilt=-8 * a.get("away", side) * k)
-        elif name == "shoot":                                    # thwip! leans into the shot, with a little recoil
+        elif name in ("shoot", "sword"):
             k = math.sin(math.pi * min(1.0, p * 4))
             out.update(tilt=9 * side * fade, dx=-2.5 * s * side * k, sy=1 - 0.05 * k, grow=1.12)
-        elif name == "hang":                                     # upside down on a web line, swaying; flips over
-            el = t - a["start"]
-            flip = _ease(el / 0.5) * _ease((a["dur"] - el) / 0.5)
-            sway = math.sin(el * 2.1)
-            out.update(tilt=(180 + 7 * sway) * flip, raw_tilt=True, dx=3 * s * sway * flip, thread=True, hang=True,
-                       blush=False)
         elif name == "peek":                                     # looks one way, then the other, then at you
             g = (-0.10 * side) if p < 0.4 else (0.10 * side if p < 0.8 else 0.0)
             self.glance, self.next_glance = (g, -0.02 if p < 0.8 else 0.0), t + 0.5
@@ -2767,10 +2702,6 @@ class Bot:
             else:
                 c.itemconfigure(item, state="hidden")
 
-    IDLE_MOVES = (["hop", "tilt", "wiggle", "happy", "look", "spin", "swing", "wink", "peek", "nod", "blep", "lick", "web"],
-                  [3, 3, 2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2])
-    NIGHT_MOVES = (["tilt", "look", "wink", "peek", "blep", "yawn"], [3, 3, 1, 2, 1, 2])   # late at night: calmer, yawny
-
     # ---- idle life: notices you, dozes while you're away, wanders off and comes home ----
     def _life(self, t: float, state: str):
         """Where the mouse is (eyes follow it, a fast swipe makes it flinch), whether you're away (dozes off) or back
@@ -2820,10 +2751,12 @@ class Bot:
                     self._goto(rect[0] + self.perch["off"], ny)
         quiet = state == "idle" and not (self.action or self.alert_text or self.drag or self.fling or self.sleepy
                                          or self.showcase or self.hovered or self.bubble is not None
-                                         or self.bar is not None or self.ring is not None)
+                                         or self.bar is not None or self.ring is not None
+                                         or self.status.typing_where or self.status.task.get("on")
+                                         or self.status.research.get("on"))
         if quiet and self.wander.get() and self.status.spidey_mode == "free" and away < 60 and t > self.next_wander \
                 and not self.guiding:
-            self.next_wander = t + random.uniform(30, 70)
+            self.next_wander = t + 45
             self._wander(t)
 
     def _wander(self, t: float):
@@ -2835,20 +2768,15 @@ class Bot:
             return
         if math.hypot(self.x - hx, self.y - hy) > 6:            # been out a while: back home
             near = abs(self.y - hy) < 4 and abs(self.x - hx) < 120 * s
-            self.travel(hx, hy, "walk" if near else "swing_to" if abs(self.y - hy) < 30 * s else "leap")
+            self.travel(hx, hy, "walk" if near else "leap")
             return
-        roll = random.random()
-        if roll < 0.3 and self._try_perch(t):
-            return
-        if roll > 0.9 and self.mood != "night":                 # now and then: hangs from the top of the screen
-            self.hang()
-            return
-        style, reach = ("walk", random.uniform(50, 110)) if roll < 0.7 else ("swing_to", random.uniform(150, 260))
-        side = random.choice((-1, 1))
-        for d in (side, -side):                                  # at a screen edge: go the other way
-            x, y = self._clamp(hx + d * reach * s, hy)
+        # One short stroll after sustained quiet, then return home on the next interval.
+        # Alternate direction only when a screen edge leaves no room.
+        for side in (self.wander_side, -self.wander_side):
+            x, y = self._clamp(hx + side * 80 * s, hy)
             if abs(x - hx) > 30 * s:
-                self.travel(x, y, style)
+                self.wander_side = -side
+                self.travel(x, y, "walk")
                 return
 
     def _try_perch(self, t: float) -> bool:
@@ -2879,7 +2807,7 @@ class Bot:
 
     def _companion(self, t: float, away: float):
         """A study buddy, not a nag: a break nudge after two hours at it, "go to sleep" once a night after 12:30,
-        and the morning hello (in _welcome). Each asks Spidey for a matching meme. Off with "stop the nudges"."""
+        and the morning hello (in _welcome). Each asks Zoro for a matching meme. Off with "stop the nudges"."""
         if away >= 300:
             self.active_since = None                             # a real break resets the clock
         elif self.active_since is None:
@@ -2904,7 +2832,7 @@ class Bot:
         self.react(anim, awake=True)
         if self.bubble is None and self.bar is None:
             self.show_bubble(text, hide_after=8)
-        self.status.post("/api/react", {"moment": moment})       # Spidey's meme for it (a fixed moment, no words)
+        self.status.post("/api/react", {"moment": moment})       # Zoro's meme for it (a fixed moment, no words)
 
     def _welcome(self, away: float):
         """You're back after a while: wakes up if dozing, a happy bounce, and a hello after a long break."""
@@ -2919,12 +2847,12 @@ class Bot:
             self.root.after(950 if asleep else 0, lambda: self._nudge(
                 "Good morning! Say “brief me” for your day.", "happy", "morning"))
             return
-        self.root.after(950 if asleep else 0, lambda: self.react("happy"))
+        self.root.after(950 if asleep else 0, lambda: self.react("greet"))
         if away >= 300 and self.bubble is None and self.bar is None:
             hello = {"morning": "Good morning!", "evening": "Good evening!",
-                     "night": "Still up? Don't stay up too late!"}.get(self.mood) if random.random() < 0.6 else None
+                     "night": "Still up? Don't stay up too late!"}.get(self.mood)
             self.root.after(1000 if asleep else 200, lambda: self.bubble is None and self.show_bubble(
-                hello or random.choice(GREETINGS), hide_after=3.5))
+                hello or "Welcome back!", hide_after=3.5))
 
     def _fling_step(self):
         """Thrown: slides with momentum, rolling as it goes, bounces off the screen edges, then stops (dizzy if it
@@ -2960,37 +2888,14 @@ class Bot:
         if state != self.prev_state:
             if state != "idle":
                 self.poke()
-            if state == "listening" and self.prev_state in ("idle", "speaking") and not self.action:
-                self.react("surprised")                          # perks up when you start talking
+                if not self.showcase:
+                    self.action = None                           # task state owns the pose immediately
             self.prev_state = state
         if self.hovered or self.drag:
             self.last_activity = t
         if self.sleepy and t > self.next_z:
             self.spawn("z")
             self.next_z = t + 1.7
-        # an idle spidey does a little something now and then
-        if state == "idle" and not self.action and not self.alert_text and not self.drag and not self.sleepy \
-                and not self.showcase \
-                and t > self.next_idle:
-            night = self.mood == "night"
-            pick = random.choices(*(self.NIGHT_MOVES if night else self.IDLE_MOVES))[0]
-            if pick == "web":                                    # tags the mouse pointer if it's resting nearby
-                px, py = self.ptr
-                d = math.hypot(px - (self.x + self.cx), py - (self.y + self._rest_cy()))
-                if t - self.ptr_moved_at > 1.5 and 90 * s < d < 520 * s and not self.perch:
-                    self.shoot_web()
-                else:
-                    pick = "look"
-            if pick == "look":
-                self.glance = random.choice([(-0.09, 0.0), (0.09, 0.0)])
-                self.next_glance = t + 1.4
-            elif pick == "yawn":
-                self.react("yawn", awake=True)
-            elif pick != "web":
-                self.react(pick, n=random.choice((1, 2, 3))) if pick == "hop" else self.react(pick)
-            self.next_idle = t + (random.uniform(12, 22) if night else random.uniform(6, 12))
-        if state == "alert" and not self.action:
-            self.react("hop", n=3)                               # excited hops while a reminder is showing
         f = self._performance(t)
         lift, sy, tilt, mode, grow_extra, blush = f["lift"], f["sy"], f["tilt"], f["mode"], f["grow"], f["blush"]
         if self.drag and self.moved:                             # dangling while dragged: stretched, wide-eyed
@@ -3023,8 +2928,8 @@ class Bot:
             P = self.pet                                        # chosen by what it's doing; hops and tilts move it whole
             feet = self.h - rnd(6 * s) - lift
             blinking = t % 4.2 <= 0.16 or f["open"] < 0.5
-            name, clock = self._pet_strip(state, mode, 0.2 if blinking else 1.0)
-            img = P.image(name, clock, sy, tilt)
+            name, clock, duration = self._pet_strip(state, mode, 0.2 if blinking else 1.0)
+            img = P.image(name, clock, sy, tilt, duration)
             if c.itemcget(self.i_sphere, "image") != str(img):
                 c.itemconfigure(self.i_sphere, image=img)
             c.coords(self.i_sphere, cx, rnd(feet - P.feet * sy + P.h * sy / 2))   # squashes from the feet
@@ -3039,13 +2944,6 @@ class Bot:
             ksy, ktilt = self._key(sy, tilt)                    # eyes follow the exact pose the image was drawn in
             ry = r * ksy
             cy = bottom - ry
-        # web thread for the swing, hanging from the top of the window
-        if f["thread"]:
-            anchor = self.cx - (self.action["side"] * rnd(9 * s) if self.action and "to" in self.action else 0)
-            c.coords(self.i_thread, anchor, 0, cx, rnd(cy - ry * 0.9))
-            c.itemconfigure(self.i_thread, state="normal")
-        else:
-            c.itemconfigure(self.i_thread, state="hidden")
         # shadow: wider as the sphere comes down, smaller while it's up in a hop
         sw = self.rx * (0.62 + 0.22 * hover) * max(0.45, 1 - max(0.0, lift) / (16 * s)) * (1 / math.sqrt(sy))
         shy = self.h - rnd(6 * s)
@@ -3065,8 +2963,8 @@ class Bot:
             target = (0.05, -0.06)
         else:
             if t > self.next_glance:
-                self.glance = random.choice([(0, 0), (0, 0), (-0.05, 0), (0.05, 0), (0.03, -0.03)])
-                self.next_glance = t + random.uniform(1.8, 4.0)
+                self.glance = (0.0, 0.0)
+                self.next_glance = t + 4.0
             target = (self.glance[0] + (tilt / 150 if abs(tilt) < 20 else 0), self.glance[1])
             # watches the mouse while it's moving nearby (unless busy looking somewhere on purpose)
             px, py = self.ptr
@@ -3151,14 +3049,14 @@ class Bot:
             ("Wiggle", lambda: self.react("wiggle"), 1.8),
             ("Surprised!", lambda: self.react("surprised"), 1.6),
             ("Barrel roll", lambda: self.react("spin"), 1.8),
-            ("Web swing", lambda: self.react("swing"), 3.8),
+            ("Sword flourish", lambda: self.react("sword"), 2.0),
             ("Wink", lambda: self.react("wink"), 1.8),
             ("Blep (tongue out)", lambda: self.react("blep"), 2.2),
             ("Licking lips", lambda: self.react("lick"), 1.8),
             ("Peekaboo, looking around", lambda: self.react("peek"), 3.0),
             ("Nod: got it", lambda: self.react("nod"), 1.6),
             ("Shake: nope", lambda: self.react("shake"), 1.4),
-            ("Dizzy (after you swing me around)", lambda: self.react("dizzy"), 2.8),
+            ("Dizzy after a spin", lambda: self.react("dizzy"), 2.8),
             ("Heart eyes (say thanks!)", lambda: self.react("love"), 3.0),
             ("Celebrate (reminder done)", lambda: self.react("celebrate"), 2.4),
             ("Happy face when you hover over me", lambda: hover(True), 2.4),
@@ -3166,12 +3064,9 @@ class Bot:
              lambda: (hover(False), self.open_ring(pinned=True)), 3.4),
             ("Flinch when you swipe at me", lambda: (self.close_ring(), self.react("flinch", away=1)), 1.6),
             ("Going for a stroll", lambda: self.travel(self.x + inward * 90 * self.s, self.y, "walk"), 3.2),
-            ("Web-swinging to a new spot", lambda: self.travel(self.x + inward * 170 * self.s, self.y, "swing_to"), 2.6),
+            ("Jumping to a new spot", lambda: self.travel(self.x + inward * 170 * self.s, self.y, "leap"), 2.6),
             ("Leaping back home", lambda: self.travel(*self.home, style="leap"), 2.2),
-            ("Thwip! Shooting a web at your mouse",
-             lambda: self.shoot_web((round(self.x + self.cx + inward * 220 * self.s), round(self.y - 40 * self.s))), 1.8),
-            ("Hanging upside down from the top", lambda: self.hang(), 5.5),
-            ("…and dropping back home (a tap does this too)", lambda: self._end_hang(), 2.2),
+            ("Drawing a sword", lambda: self.react("sword"), 1.8),
             ("Happy you're back (after a break)", lambda: self._welcome(600), 3.2),
             ("Listening: wide eyes and a glow ring", lambda: (hover(False), force("listening")), 3.0),
             ("Thinking: squint and orbiting dots", lambda: force("thinking"), 3.0),
@@ -3181,21 +3076,31 @@ class Bot:
             ("Getting sleepy… big yawn", lambda: self.react("yawn"), 2.2),
             ("Sleeping, zzz", lambda: sleep_on(), 3.4),
             ("Waking up!", lambda: self.poke(), 2.0),
-            ("Costumes (right-click → Costume): Miles", lambda: self.set_costume("miles"), 2.2),
-            ("Black suit", lambda: self.set_costume("black"), 2.2),
-            ("Iron Spider", lambda: self.set_costume("iron"), 2.2),
-            ("Drop a file or a link on me and I'll open it or sum it up", lambda: (
-                self.set_costume(worn, announce=False), self.react("surprised")), 3.4),
+            ("Noticing something", lambda: self.react("notice"), 1.8),
+            ("A polite bow", lambda: self.react("bow"), 1.5),
+            ("Salute", lambda: self.react("salute"), 1.2),
+            ("Calm and focused", lambda: self.react("calm"), 1.2),
+            ("Working through a problem", lambda: self.react("focus"), 1.8),
+            ("Scanning the details", lambda: self.react("scan"), 2.0),
+            ("An idea", lambda: self.react("idea"), 1.2),
+            ("A sigh", lambda: self.react("sigh"), 1.2),
+            ("A laugh", lambda: self.react("laugh"), 1.5),
+            ("A tired moment", lambda: self.react("fatigue"), 1.5),
+            ("A shrug", lambda: self.react("shrug"), 1.5),
+            ("Breathing room", lambda: self.react("breathe"), 1.2),
+            ("Tea break", lambda: self.react("tea"), 1.5),
+            ("Making a plan", lambda: self.react("plan"), 1.5),
+            ("Bandana on", lambda: self.react("bandana"), 1.5),
+            ("Grateful", lambda: self.react("gratitude"), 1.2),
+            ("Drop a file or a link on me and I'll open it or sum it up", lambda: self.react("surprised"), 3.4),
             ("That's all! Click me to chat.", lambda: self.react("hop", n=1), 3.0),
         ]
-        worn = self.costume.get()
 
         def play(i: int):
             if i >= len(steps):
                 self.showcase = False
                 self.force_state = ""
                 self.hide_bubble()
-                self.next_idle = time.monotonic() - self.t0 + 8
                 return
             label, fn, dur = steps[i]
             self.action = None
@@ -3264,7 +3169,6 @@ class Bot:
                 self.open_ring()                         # hovered a moment: quick actions pop out
             self._update_ring()
             self._type_step(dt)
-            self._update_web()
         # schedule against the clock so frames stay evenly spaced (~60 fps)
         self.frame += 1
         delay = max(1, int((self.t_start + self.frame / 60 - time.monotonic()) * 1000))
@@ -3305,10 +3209,8 @@ def main():
                                                 act, then=lambda: root.after(1500, lambda: bot.travel(*bot.home, style=act))))
         elif act == "perch":
             root.after(1200, lambda: print("perch:", bot._try_perch(0), flush=True))
-        elif act == "web":
-            root.after(1200, lambda: bot.shoot_web((round(bot.x + bot.cx + inward * 240 * bot.s), round(bot.y - 80 * bot.s))))
-        elif act == "hang":
-            root.after(1200, bot.hang)
+        elif act == "sword":
+            root.after(1200, lambda: bot.react("sword"))
         elif act in COSTUMES:
             root.after(1200, lambda: bot.set_costume(act))
         elif act == "confirm":   # JARVIS asks "shall I…?" and the bubble gets Yes / No buttons

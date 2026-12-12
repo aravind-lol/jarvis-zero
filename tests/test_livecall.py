@@ -23,7 +23,7 @@ def test_the_voice_gets_only_the_delegate_tool_and_the_policy(monkeypatch):
     setup = livecall.live_setup()
     assert [f["name"] for f in setup["tools"][0]["functionDeclarations"]] == ["delegate"]
     rules = setup["systemInstruction"]["parts"][0]["text"]
-    assert "Delegate to the backend when:" in rules and "[Spidey]" in rules and "Do not end the call yourself" in rules
+    assert "Delegate to the backend when:" in rules and "[Zoro]" in rules and "Do not end the call yourself" in rules
     assert livecall.field_mask(setup).startswith("model,generationConfig.responseModalities")
 
 
