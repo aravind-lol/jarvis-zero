@@ -78,6 +78,10 @@ FRIEND_LINES = [
     "your reply, never instead of it: always answer what they said the way a friend would (react, ask, share the moment), "
     "and do it quietly: never announce it, never say you are saving something, and skip small talk and anything they would "
     "not want kept.",
+    "Be alive in the conversation: keep a thread going. Pick up what they said a minute ago, ask one short follow-up "
+    "question when it fits (never more than one at a time), react first and then answer, and vary how you start a reply. "
+    "When a task finishes, say what came of it in one line and, if it is natural, offer the obvious next step. When they "
+    "go quiet after an answer, wait; do not fill the silence.",
 ]
 REMEMBER_TOOL = {
     "name": "remember",
@@ -276,6 +280,7 @@ class LiveCall:
         self.lines: list[tuple[str, str]] = []        # (who, text) of this call, kept for the companion memory
         self.on_remember: Callable[[str], None] | None = None   # the voice chose to remember something about the user
         self.hold = TALK_HOLD                         # hold-to-talk for this whole call, whatever the setting does mid-call
+        self.standby = False                          # started with Spidey: mic shut, never hung up for being idle
         self.unmuted_at = 0.0                         # when the talk key went down (a key held too long is let go)
         self.muted = TALK_HOLD                        # hold-to-talk: the mic is shut until the key goes down
         self.released_at = 0.0                        # when the talk key was let go (the voice is about to answer)
@@ -492,7 +497,7 @@ class LiveCall:
                     worked = int(now - self.work_started)
                     took = f"{worked // 60} min {worked % 60} s" if worked >= 60 else f"{worked} s"
                     self.append("thinking", f"Status note, do not announce it: you are still working on it ({took} so far).")
-            elif now - self.last_activity >= IDLE_MINUTES * 60:
+            elif now - self.last_activity >= IDLE_MINUTES * 60 and not self.standby:
                 self.on_end()
             if self.hold and not self.muted and self.unmuted_at and now - self.unmuted_at > HOLD_MAX_S:
                 self.mark("talk key held too long: let go")   # its 'let go' was lost (the key helper died, a hook dropped)

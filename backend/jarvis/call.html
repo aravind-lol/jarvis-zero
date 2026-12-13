@@ -154,7 +154,7 @@ async function connect(fresh){
     var r=await post('/live/token');
     if(!r.ok)throw new Error('token '+r.status);
     sess=await r.json();handle=null;epoch++;callsAfterHandle.clear();
-    talkHold=sess.talk==='hold';if(talkHold&&!talkInit){muted=true;talkInit=true}   // a hold-to-talk call starts shut
+    talkHold=sess.talk==='hold';if((talkHold||sess.muted)&&!talkInit){muted=true;talkInit=true}   // starts shut: hold-to-talk, or opened by Spidey
   }
   if(g!==gen)return;
   var s=new WebSocket(sess.ws_url+'?access_token='+encodeURIComponent(sess.token)),up=false;

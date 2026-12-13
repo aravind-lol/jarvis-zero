@@ -272,3 +272,23 @@ def test_the_token_carries_this_calls_hold_setting():
     from jarvis import livecall
     assert "realtimeInputConfig" in livecall.live_setup(hold=True)
     assert "realtimeInputConfig" not in livecall.live_setup(hold=False)
+
+
+def test_the_start_up_call_connects_shut_and_is_never_idle_hung_up(client, monkeypatch):
+    from jarvis import config, livecall
+    assert config.SHIPPED_DEFAULTS["call_autostart"] is True
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(livecall, "TALK_HOLD", False)                 # even an open-mic call starts with the mic shut
+
+    async def fake_token(key, **kw):
+        return {"token": "auth_tokens/t", "model": "models/m", "ws_url": "wss://x"}
+    monkeypatch.setattr(server, "live_token", fake_token)
+    client.portal.call(server._live_switch, True, True)
+    call = server.S.live
+    assert call.standby and call.muted
+    token = client.post("/api/live/token").json()
+    assert token["muted"] is True                                    # the page opens shut: no audio until a key
+    monkeypatch.setattr(livecall, "IDLE_MINUTES", 0)
+    client.portal.call(asyncio.sleep, 1.3)
+    assert server.S.live is call                                     # idle, yet still connected
+    server._live_end()

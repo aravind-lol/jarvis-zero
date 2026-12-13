@@ -43,6 +43,7 @@ DEFAULTS: dict = {
     "live_voice": "Fenrir",              # the nearest available prebuilt voice; an exact voice needs a voice sample
     "call_idle_minutes": 5,              # an unused call hangs up after this many minutes
     "english_only": True,                # the call's voice and the brain speak and answer in English only (False: any language)
+    "call_autostart": True,              # the call connects when Spidey starts, mic shut: Ctrl+Q / Ctrl+Windows answer at once
     "memory_to_voice": False,            # remembered facts stay on this laptop; true sends them to the call's voice (Gemini) at call start
     "spidey_mode": "free",               # logged: nothing happens unless you start it (keys, clicks); free: a companion that
                                          # wanders, speaks up now and then and listens for its name (hands-free, on this laptop)

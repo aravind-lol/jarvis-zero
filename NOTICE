@@ -1,0 +1,11 @@
+Third-party code in this project
+
+The live call (backend/jarvis/livecall.py and backend/jarvis/call.html) ports the design and behaviour of the
+Live call in OpenMausBot (https://github.com/milind-soni/OpenMausBot): its delegation policy, spoken status
+notes, hang-up rules and Gemini Live session settings.
+
+OpenMausBot is licensed under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0
+
+Those files were changed from the original (rewritten in Python and plain JavaScript, with hold-to-talk,
+continuous listening, a local memory and other additions).

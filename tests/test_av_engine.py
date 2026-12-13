@@ -32,7 +32,7 @@ def _users(events):
 def test_held_sentence_continuation_needs_no_wake_word(settings):
     """'Jarvis, so I was thinking and…' <pause> 'maybe a movie tonight' is ONE request; the second half has no
     wake word but must not be ignored (it used to be, and the first half was silently lost)."""
-    settings.update({"mode": "hands_free", "activation": "wake_word", "silence_ms": 300, "hold_ms": 900})
+    settings.update({"wake_word": "spidey", "mode": "hands_free", "activation": "wake_word", "silence_ms": 300, "hold_ms": 900})
 
     async def go():
         ScriptedMic.script = [("silence", 0.3), ("say", tone(0.5)), ("silence", 0.5), ("say", tone(0.5)), ("silence", 2)]
@@ -50,7 +50,7 @@ def test_held_sentence_continuation_needs_no_wake_word(settings):
 
 
 def test_held_sentence_is_answered_when_the_tail_is_noise(settings):
-    settings.update({"mode": "hands_free", "activation": "wake_word", "silence_ms": 300, "hold_ms": 900})
+    settings.update({"wake_word": "spidey", "mode": "hands_free", "activation": "wake_word", "silence_ms": 300, "hold_ms": 900})
 
     async def go():
         ScriptedMic.script = [("silence", 0.3), ("say", tone(0.5)), ("silence", 0.5), ("say", tone(0.4)), ("silence", 2)]
@@ -248,7 +248,7 @@ def test_reminder_waits_for_the_reply_to_finish(settings):
 def test_hotkey_with_mic_off_turns_it_back_off_after_the_reply(settings):
     """Hands-free with the mic switched off: the hotkey opens it for ONE request, then it goes back off
     (it used to stay on, silently listening for the wake word)."""
-    settings.update({"mode": "hands_free", "activation": "wake_word", "silence_ms": 300})
+    settings.update({"wake_word": "spidey", "mode": "hands_free", "activation": "wake_word", "silence_ms": 300})
 
     async def go():
         ScriptedMic.script = [("silence", 0.3), ("say", tone(0.5)), ("silence", 3)]

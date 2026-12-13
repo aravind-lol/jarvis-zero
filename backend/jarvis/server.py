@@ -253,6 +253,9 @@ async def lifespan(app: FastAPI):
         threading.Thread(target=_warm_all, daemon=True, name="voice-warm").start()
     if getattr(S, "mausbot_app", None) is not None:
         S.mausbot_app.start_background("Zoro started")    # the brain comes up in the background with Zoro
+    if S.settings.get("call_autostart") and S.settings.get("live_via") != "mausbot" and gemini_key() \
+            and sys.platform == "win32" and not getattr(S, "no_hotkey", False):
+        S.auto_call = asyncio.get_running_loop().create_task(_autostart_call())
     if S.settings.get("live_via") == "mausbot" and sys.platform == "win32" and not getattr(S, "no_hotkey", False):
         S.mb_adopt = asyncio.get_running_loop().create_task(_adopt_mausbot_call())
         S.mb_feed_task = asyncio.get_running_loop().create_task(_call_feed_loop())
@@ -1381,8 +1384,9 @@ async def _watch_mausbot_call() -> None:
             _call_off_now()
 
 
-async def _live_switch(on: bool) -> str:
-    """Start or end a call ("start a call", "hang up"): what Zoro says about it."""
+async def _live_switch(on: bool, standby: bool = False) -> str:
+    """Start or end a call ("start a call", "hang up"): what Zoro says about it. standby: the call Spidey opens by
+    itself at start-up, connected with the mic shut (nothing is sent until you press Ctrl+Q or Ctrl+Windows)."""
     if S.settings.get("live_via") == "mausbot":
         return await _mausbot_call(on)
     if not on:
@@ -1395,6 +1399,9 @@ async def _live_switch(on: bool) -> str:
     if S.live is not None:
         return "We're already on a call. It's in the call window."
     S.live = LiveCall(_live_handle, _live_end)
+    if standby:
+        S.live.standby = True
+        S.live.muted = True                     # the page opens shut too (the token says so): no audio until a key
     S.live.on_caption = _on_live_caption
     S.live.on_voice = _on_live_voice
     S.live.on_remember = S.friend.remember
@@ -1419,11 +1426,22 @@ def _on_live_voice(speaking: bool) -> None:
     S.engine.emit({"type": "state", "state": _call_state() or "idle"})
 
 
+async def _autostart_call() -> None:
+    """At start-up: the call connects in the background (mic shut), so the first Ctrl+Q is answered at once."""
+    await asyncio.sleep(1.5)                        # let the window, keys and MausBot settle first
+    if S.live is None and not _killed():
+        try:
+            await _live_switch(True, standby=True)
+        except Exception as exc:                    # noqa: BLE001 — no call is no harm; Ctrl+Alt+J still starts one
+            S.engine.emit({"type": "error", "message": f"The call didn't start by itself: {type(exc).__name__}"})
+
+
 async def _mint_token(call: LiveCall) -> dict:
     from . import livecall as lc
     share = lc.FRIEND and S.settings.get("memory_to_voice") is True    # off by default: what it remembers stays here
     lc.MEMORY_LINES = S.friend.context_lines() if share else []      # read by live_setup() as the token is made
     token = {**await live_token(gemini_key(), hold=call.hold), "session": call.id, "talk": "hold" if call.hold else "open",
+             "muted": bool(call.muted),
              "greet": S.friend.greeting(use_memory=share) if lc.FRIEND else ""}
     call.mark("token received from Google")
     return token
