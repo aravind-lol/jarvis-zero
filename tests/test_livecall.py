@@ -270,8 +270,8 @@ def test_a_talk_key_whose_release_went_missing_is_let_go(monkeypatch):
 
 def test_the_token_carries_this_calls_hold_setting():
     from jarvis import livecall
-    assert "realtimeInputConfig" in livecall.live_setup(hold=True)
-    assert "realtimeInputConfig" not in livecall.live_setup(hold=False)
+    assert livecall.live_setup(hold=True)["realtimeInputConfig"]["automaticActivityDetection"] == {"disabled": True}
+    assert livecall.live_setup(hold=False)["realtimeInputConfig"]["automaticActivityDetection"] == {"silenceDurationMs": 600, "prefixPaddingMs": 200}
 
 
 def test_the_start_up_call_connects_shut_and_is_never_idle_hung_up(client, monkeypatch):

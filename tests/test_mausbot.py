@@ -628,7 +628,7 @@ def test_hold_to_talk_is_the_default_and_the_call_follows_the_key(monkeypatch):
         call.close()
     asyncio.run(go())
     monkeypatch.setattr(livecall, "TALK_HOLD", False)                  # open mic: the old hands-free call
-    assert "realtimeInputConfig" not in livecall.live_setup()
+    assert "disabled" not in livecall.live_setup()["realtimeInputConfig"]["automaticActivityDetection"]   # hands-free: Gemini times the turns
 
 
 def test_personality_presets_shape_the_voice_and_the_brain(monkeypatch):

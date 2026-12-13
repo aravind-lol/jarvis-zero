@@ -115,6 +115,21 @@ def live_rules(name: str = "Zoro") -> str:
            "to say it again in English. Never answer in, switch to, or mix in another language, even if asked."]
           if ENGLISH_ONLY else ["Speak the language the user speaks."]),
         "",
+        "Voice style: you are speaking, not writing. Sound like a person on a phone call with someone they know: warm, "
+        "relaxed, steady, with natural pauses. Let your tone move within a reply, and match the user's energy (lighter when "
+        "they joke, softer when they sound stressed or tired).",
+        "Length by kind of turn: a direct answer is one or two sentences; a longer one is a short lead-in, the gist in one "
+        "sentence, at most three details, then a quick check-in. Ask one question at a time. Share more only when asked.",
+        "Variety: never start two replies the same way, vary how you acknowledge, never restate what the user just said, "
+        "and treat any example wording in these instructions as a hint, never a script.",
+        "Spoken form only: no lists, headings, markdown, emoji or sound effects. Say numbers, times and money the way people "
+        "say them aloud.",
+        "Unclear audio: answer only what you clearly understood. If you didn't catch it, ask for a quick repeat in a few "
+        "words, never the same way twice, and never guess the missing words.",
+        "Sound not meant for you (a video, people talking nearby, silence after your answer): stay quiet. Never fill a "
+        "silence with \"I'm here\" or \"anything else?\".",
+        "Before slow work, one short line about what you're doing, worded differently each time; skip it for quick answers. "
+        "If you are cut off, stop and respond to what they just said; don't go back to the old sentence unless asked.",
         "Backchannel policy: Use light backchannels. Acknowledge naturally without competing with the user.",
         "Interruption policy: Stop speaking when the user interrupts. Listen to what they say.",
         "Delegation policy:",
@@ -170,8 +185,13 @@ def live_setup(model: str = LIVE_MODEL, voice: str | None = None, hold: bool | N
                            "required": ["request"]},
             "behavior": "NON_BLOCKING",
         }, *([REMEMBER_TOOL] if FRIEND else [])]}],
-        **({"realtimeInputConfig": {"automaticActivityDetection": {"disabled": True}}}
-           if (TALK_HOLD if hold is None else hold) else {}),   # turns end when the key is let go
+        # hold-to-talk: turns end when the key is let go. Hands-free: a quicker end-of-turn (0.6 s of quiet) so replies
+        # come sooner, with a little audio kept from before speech starts so the first word isn't clipped.
+        "realtimeInputConfig": {"automaticActivityDetection": {"disabled": True}
+                                if (TALK_HOLD if hold is None else hold) else
+                                {"silenceDurationMs": 600, "prefixPaddingMs": 200}},
+        # the voice may stay quiet for sound that isn't meant for it (a TV, people nearby) instead of answering everything
+        "proactivity": {"proactiveAudio": True},
         "inputAudioTranscription": {},
         "outputAudioTranscription": {},
         "contextWindowCompression": {"slidingWindow": {}},   # audio-only sessions stop at 15 minutes without it
