@@ -456,6 +456,7 @@ def test_call_keys_drive_mausbots_mute(monkeypatch):
                         lambda action, bot="": pressed.append(action) or {"on_call": True, "muted": action == "mute"})
     monkeypatch.setattr(server.S, "engine", type("E", (), {"emit": lambda self, e: events.append(e)})(), raising=False)
     monkeypatch.setattr(server.S, "mb_call_on", True, raising=False)
+    monkeypatch.setattr(server, "gemini_key", lambda: "")              # MausBot's own call: Zoro's call can't start
 
     async def go():
         server.S.loop = asyncio.get_running_loop()
@@ -546,6 +547,7 @@ def test_mausbot_call_lifecycle(monkeypatch):
     for k, v in {"engine": Eng(), "gate": Gate(), "live": None, "mb_call_on": False, "mb_muted": False,
                  "mb_call_pending": False, "mb_call_watch": None, "mausbot_app": None}.items():
         monkeypatch.setattr(server.S, k, v, raising=False)
+    monkeypatch.setattr(server, "gemini_key", lambda: "")              # MausBot's own call: Zoro's call can't start
 
     async def go():
         server.S.loop = asyncio.get_running_loop()

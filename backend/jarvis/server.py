@@ -1203,6 +1203,12 @@ async def _mausbot_call(on: bool) -> str:
 async def _call_mute(action: str) -> None:
     """Mute, unmute or flip the call's microphone, and keep Zoro's view of it in step."""
     live = getattr(S, "live", None)
+    if live is None and S.settings.get("live_via") != "mausbot" and action in ("mutetoggle", "unmute") \
+            and gemini_key() and not _killed():
+        await _live_switch(True)                    # Ctrl+Windows / Talk with no call up: the call starts, mic on
+        if getattr(S, "live", None) is not None and S.live.hold:
+            S.live.set_open(True)                   # (a hold-to-talk call opens its mic the way Ctrl+Windows does)
+        return
     if live is not None:                            # Zoro's own call: the hidden window's microphone is told
         if action == "silence":                      # the kill switch: the call ends, nothing listens or speaks
             _live_end()
@@ -1267,7 +1273,8 @@ def _call_state() -> str | None:
 
 def _call_keys_active() -> bool:
     """Ctrl+Q and Ctrl+Windows only do anything while a call is on (and the kill switch isn't)."""
-    return _call_any_on() and not _killed()
+    toggle_starts = S.settings.get("live_via") != "mausbot" and bool(gemini_key())   # Ctrl+Windows can start one
+    return (_call_any_on() or toggle_starts) and not _killed()
 
 
 def _run_now(coro) -> None:
@@ -1278,7 +1285,7 @@ def _run_now(coro) -> None:
         pass
 
 
-def _on_call_talk(down: bool) -> None:
+def _on_call_talk(down: bool) -> None:  # (Ctrl+Q holds the mic of a call that is on; it never starts one)
     """Ctrl+Q held / let go: the call's mic unmuted while held, muted when let go. A let-go always mutes, even if
     the call state changed meanwhile, so the mic is never left open."""
     if down and not _call_keys_active():
@@ -1602,9 +1609,9 @@ async def live_mute(body: MuteBody):
     action = {"mute": "mute", "unmute": "unmute", "toggle": "mutetoggle"}.get(body.action)
     if action is None:
         raise HTTPException(400, "action is mute, unmute or toggle")
-    if not _call_any_on() or _killed():
+    if _killed() or (not _call_any_on() and action == "mute"):
         return {"on": _call_any_on(), "muted": False, "done": False}
-    await _call_mute(action)
+    await _call_mute(action)                        # (with no call up, unmute / toggle starts one)
     return {"on": True, "muted": _call_muted(), "done": True}
 
 

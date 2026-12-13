@@ -160,7 +160,9 @@ def test_the_key_helper_endpoints(client, monkeypatch):
     assert client.get("/api/keys/state").status_code == 401                            # the token is required
     assert client.post("/api/keys/kill").status_code == 401
     st = client.get("/api/keys/state", headers=h).json()
-    assert st["external"] is False and st["call"] is False                             # tests start without the helper
+    assert st["external"] is False                                                     # tests start without the helper
+    monkeypatch.setattr(server, "gemini_key", lambda: "")                              # no key: no call can start, so
+    assert client.get("/api/keys/state", headers=h).json()["call"] is False            # the call keys pass through
     heard = []
     monkeypatch.setattr(server.S.engine, "listen_once", lambda: heard.append("listen"))
     assert client.post("/api/keys/listen", headers=h).json() == {"ok": True} and heard == ["listen"]

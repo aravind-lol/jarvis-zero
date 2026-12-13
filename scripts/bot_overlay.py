@@ -1644,8 +1644,8 @@ class Bot:
             self.pill.geometry(f"{pw}x{ph}+{px}+{py}")
 
     # ---- quick actions: hover over spidey for a moment and four buttons pop out above its head ----
-    RING = [("talk", "Talk to Zoro"), ("timer", "Set a timer"), ("hush", "Stop talking"), ("home", "Open Zoro panel")]
-    RING_ANGLES = (-165, -115, -65, -15)                        # degrees round the head, left to right
+    RING = [("talk", "Talk to Zoro"), ("home", "Open Zoro panel")]   # two quick buttons (timer and stop: say or type them)
+    RING_ANGLES = (-140, -40)                                   # degrees round the head, left to right
 
     def _rest_cy(self) -> float:
         """Sphere centre in window pixels, halfway through the hover."""
@@ -1753,8 +1753,8 @@ class Bot:
             self.react("shake")
         elif kind == "talk" and self.status.io_mode == "chat":
             self.open_bar()                                     # chat mode: the mic stays off, so type instead
-        elif kind == "talk":
-            self.status.post("/api/listen/once")                # same as the talk hotkey: beep, then speak
+        elif kind == "talk":                                    # same as Ctrl+Windows: the call's mic on / off
+            self.status.post("/api/live/mute", {"action": "toggle"})   # (starts the call if none is up)
         else:
             self.status.post("/api/interrupt")
             self.react("nod")

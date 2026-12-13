@@ -317,3 +317,25 @@ def test_work_asked_on_a_call_finishes_and_reports_after_hang_up():
     asked, after = _a.run(go())
     assert asked == ["check the logs", "and the disk"]        # the queued one still runs
     assert after == ["The report is ready.", "The report is ready."]
+
+
+def test_ctrl_windows_starts_a_call_and_a_dead_call_window_ends_the_call(client, monkeypatch):
+    from jarvis import livecall
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(livecall, "TALK_HOLD", True)
+
+    async def fake_token(key, **kw):
+        return {"token": "auth_tokens/t", "model": "models/m", "ws_url": "wss://x"}
+    monkeypatch.setattr(server, "live_token", fake_token)
+    assert server.S.live is None and server._call_keys_active()          # Ctrl+Windows acts with no call up
+    assert client.post("/api/live/mute", json={"action": "toggle"}).json()["on"] is True   # the "Talk to Zoro" button
+    call = server.S.live
+    assert call is not None and call.open and not server._call_muted()   # started with the mic on
+    client.portal.call(server._call_mute, "mutetoggle")
+    assert server._call_muted()                                          # tap again: mic off, call stays up
+    assert server.S.live is call
+    # the call window closed or crashed: it stops asking for commands, and the call is ended
+    monkeypatch.setattr(livecall, "WINDOW_LOST_S", 0.5)
+    call.polled, call.last_poll = True, call.last_poll - 5
+    client.portal.call(asyncio.sleep, 1.3)
+    assert server.S.live is None

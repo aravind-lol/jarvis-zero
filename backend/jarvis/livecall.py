@@ -37,6 +37,7 @@ MEMORY_LINES: list[str] = []      # what the voice remembers about the user; set
 ENGLISH_ONLY = True               # set from the english_only setting at start-up (server.py)
 DEBUG_WORDS = bool(os.environ.get("SPIDEY_CALL_DEBUG"))   # test runs only: the timing log also holds what the voice said
 RELAY_POLL_S = 15.0
+WINDOW_LOST_S = 45.0              # the call window polls every 15 s at most: this long silent means it is gone
 APPEND_BYTES = 500             # how much the voice is given at once
 SPOKEN_CHUNKS = 3              # a voice reading four minutes of a report is not a conversation
 MORE_TO_SAY = "There is more; ask me if you want the rest."
@@ -289,6 +290,8 @@ class LiveCall:
         self.wake = asyncio.Event()
         self.closed = False
         self.received = 0
+        self.polled = False                           # the call window has asked for its commands at least once
+        self.last_poll = time.monotonic()            # when it last did (a window that stops asking has closed or crashed)
         self.heard: list[tuple[str, float, float]] = []   # (text, start ms, end ms) of what the person said
         self.spoke: list[tuple[float, float]] = []        # (start ms, end ms) of the voice's own speech
         self.cutoff = -1.0                                 # heard words up to here have gone with a request
@@ -369,6 +372,7 @@ class LiveCall:
         self.wake.set()
 
     async def poll(self, wait: bool) -> dict:
+        self.polled, self.last_poll = True, time.monotonic()
         if not self.queue and not self.closed and wait:
             self.wake.clear()
             try:
@@ -529,6 +533,10 @@ class LiveCall:
                     self.append("thinking", f"Status note, do not announce it: you are still working on it ({took} so far).")
             elif now - self.last_activity >= IDLE_MINUTES * 60 and not self.standby:
                 self.on_end()
+            if now - self.last_poll > (WINDOW_LOST_S if self.polled else WINDOW_LOST_S + 30):
+                self.mark("the call window stopped answering: call ended")   # closed or crashed: keys must not
+                self.on_end()                                                  # talk to a call nobody hears
+                return
             if self.hold and not self.muted and self.unmuted_at and now - self.unmuted_at > HOLD_MAX_S:
                 self.mark("talk key held too long: let go")   # its 'let go' was lost (the key helper died, a hook dropped)
                 self.set_muted(True)
