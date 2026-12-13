@@ -160,9 +160,7 @@ def test_the_key_helper_endpoints(client, monkeypatch):
     assert client.get("/api/keys/state").status_code == 401                            # the token is required
     assert client.post("/api/keys/kill").status_code == 401
     st = client.get("/api/keys/state", headers=h).json()
-    assert st["external"] is False and st["call"] == server._call_wanted()             # tests start without the helper; the
-    server.S.settings.update({"call_autostart": False})                                # standing call makes the keys active
-    assert client.get("/api/keys/state", headers=h).json()["call"] is False            # with it off and no call, they pass through
+    assert st["external"] is False and st["call"] is False                             # tests start without the helper
     heard = []
     monkeypatch.setattr(server.S.engine, "listen_once", lambda: heard.append("listen"))
     assert client.post("/api/keys/listen", headers=h).json() == {"ok": True} and heard == ["listen"]

@@ -316,31 +316,3 @@ def test_hotkey_pauses_playing_video(settings):
 def asyncio_run(coro):
     import asyncio as _asyncio
     return _asyncio.run(coro)
-
-
-def test_wake_standby_only_the_name_opens_the_call_and_nothing_else_is_answered(settings):
-    """The call's mic is shut (wake_gate True): the local engine hears the name, hands what follows to the call, and
-    never starts a reply of its own; speech without the name is dropped; while the call owns the voice (False) it
-    stays out of the way entirely."""
-    settings.update({"wake_word": "zoro", "mode": "push_to_talk", "silence_ms": 300})
-    woken, gate = [], {"v": True}
-
-    async def go():
-        ScriptedMic.script = [("silence", 0.3), ("say", tone(0.5)), ("silence", 0.6), ("say", tone(0.5)),
-                              ("silence", 0.6), ("say", tone(0.5)), ("silence", 1.5)]
-        eng = _engine(settings, FakeSTT(["Zoro, what time is it", "talking about dinner", "Zoro, hello"]))
-        eng.wake_gate = lambda: gate["v"]
-        eng.wake_hook = woken.append
-        await eng.start()
-        q = eng.subscribe()
-        eng.start_listening()
-        task = asyncio.ensure_future(_collect(eng, q, 3.6))
-        await asyncio.sleep(2.4)
-        gate["v"] = False                                   # the call is unmuted now: the third "Zoro" isn't ours
-        ev = await task
-        await eng.shutdown()
-        return ev
-    ev = asyncio.run(go())
-    assert woken == ["what time is it"]
-    assert _users(ev) == []                                 # the engine answered nothing itself
-    assert not any(e["type"] == "state" and e.get("state") == "thinking" for e in ev)   # and never struck a thinking pose

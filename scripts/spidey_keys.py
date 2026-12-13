@@ -104,7 +104,7 @@ def main() -> None:
     keys: list = []
 
     def start_keys(s: dict) -> None:
-        listen = [c for c in [s.get("listen_hotkey"), "ctrl+alt+space", "ctrl+shift+space"] if c]
+        listen = [c for c in [s.get("listen_hotkey"), "ctrl+alt+space", "ctrl+alt+j", "ctrl+shift+space"] if c]
         hk = GlobalHotkey(list(dict.fromkeys(listen)), lambda: link.press("listen")).start()
         kill = KillSwitch(s.get("kill_hotkey") or KillSwitch.DEFAULT, lambda: link.press("kill")).start()
         keys.extend([hk, kill])

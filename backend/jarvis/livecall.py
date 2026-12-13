@@ -30,7 +30,6 @@ GOODBYE_S = 4.0
 STATUS_EVERY_S = 30.0
 IDLE_MINUTES = 5                # the call_idle_minutes setting
 PERSONA: list[str] = []         # the personality lines (persona.voice_lines), set from the settings by server.py
-WAKE_IDLE_S = 45                  # a mic opened by the wake word shuts again after this much quiet
 HOLD_MAX_S = 120                  # a talk key "held" longer than this is taken as let go (its release went missing)
 TALK_HOLD = False                 # the call_talk setting: the voice listens only while the talk key is held (set at start-up, server.py)
 FRIEND = True                  # the companion manner, memory and friendly greeting (the friend setting; set at start-up)
@@ -281,7 +280,6 @@ class LiveCall:
 
     open = False           # continuous listening is on (Ctrl+Windows)
     hold = False           # hold-to-talk call (set per call in __init__)
-    wake_opened = False    # the mic was opened by the wake word: it shuts again after a quiet spell
     released_at = 0.0      # when the talk key was last let go (hold-to-talk); 0 when not waiting for an answer
 
     def __init__(self, handle: Callable[[str], Awaitable[str]], on_end: Callable[[], None]):
@@ -361,19 +359,6 @@ class LiveCall:
         self.queue.append({"type": "open", "on": on})
         self.wake.set()
         self._voice(self.voice_speaking)
-
-    def woken(self, rest: str) -> None:
-        """The wake word was heard while the mic was shut (the mic is open now). What came after it is a request;
-        nothing after it gets a short spoken acknowledgement."""
-        self.last_activity = time.monotonic()
-        self.mark("woken by name")
-        rest = rest.strip()
-        if rest:
-            self._caption("you", rest[:400])
-            self._spawn(self._work(rest[:2000], f"wake{int(time.time() * 1000) % 100000}"))
-        else:
-            self.append("instructions", "The user just said your name. Answer with a very short acknowledgement in a few "
-                                        "words, then wait for them.")
 
     def close(self) -> None:
         if self.closed:
@@ -544,13 +529,6 @@ class LiveCall:
                     self.append("thinking", f"Status note, do not announce it: you are still working on it ({took} so far).")
             elif now - self.last_activity >= IDLE_MINUTES * 60 and not self.standby:
                 self.on_end()
-            if self.wake_opened:
-                if self.muted and not self.open:
-                    self.wake_opened = False            # someone shut it already
-                elif not self.jobs and not self.voice_speaking and now - self.last_activity > WAKE_IDLE_S:
-                    self.wake_opened = False
-                    self.mark("quiet again: mic shut")
-                    self.set_open(False) if self.hold else self.set_muted(True)
             if self.hold and not self.muted and self.unmuted_at and now - self.unmuted_at > HOLD_MAX_S:
                 self.mark("talk key held too long: let go")   # its 'let go' was lost (the key helper died, a hook dropped)
                 self.set_muted(True)
