@@ -146,6 +146,9 @@ class Engine:
         self._silent_ms = 0.0
         self.turn_model = None         # SmartTurn (set by the server): "finished, or just pausing?"
         self.wake_model = None         # WakeWord (set by the server): hears "hey jarvis" in the raw audio
+        self.wake_gate = None          # server: True = the call's mic is shut, listen for the wake word; False = the call owns the voice; None = off
+        self.wake_hook = None          # server: called with what followed the wake word
+        self.live_mute_toggle = None   # server: the listen keys flip the call's mic instead of ending the call
         self._wake_at = 0.0            # when it last fired
         self._turn_checked_at, self._turn_p = 0.0, 1.0
         self._barge = 0
@@ -281,7 +284,10 @@ class Engine:
         With voice_live on (and a Gemini key) it's a call button instead: press to call, press again to hang up."""
         self.interrupt()
         if self._live_ready():
-            self._toggle_call()
+            if self.live_on and self.live_mute_toggle and self.settings.get("call_autostart"):
+                self.live_mute_toggle()              # the call is the default: these keys switch the mic, never end it
+            else:
+                self._toggle_call()
             return
         if not self.voice_on():
             self.emit({"type": "open_chat"})   # chat mode: the floating bot opens its typing bar instead
@@ -425,7 +431,10 @@ class Engine:
 
     def _process_frame(self, frame: np.ndarray) -> None:
         frame_ms = 512 / 16000 * 1000
-        if self.settings.get("mode") == "push_to_talk" and not self._oneshot:
+        gate = self.wake_gate() if self.wake_gate else None
+        if gate is False:
+            return                                   # the call owns the voice right now
+        if self.settings.get("mode") == "push_to_talk" and not self._oneshot and gate is not True:
             if self.ptt:
                 self._utt.append(frame)
             return
@@ -491,7 +500,8 @@ class Engine:
             pcm = np.concatenate(self._utt)
             self._reset_utt()
             self.vad.reset()
-            self._set_state("thinking")
+            if not self._standby():
+                self._set_state("thinking")
             oneshot, self._oneshot = self._oneshot, False  # a hotkey request needs no wake word
             self._finish_utterance(pcm, oneshot)
 
@@ -506,7 +516,11 @@ class Engine:
         self._turn_checked_at, self._turn_p = 0.0, 1.0
         if self._commit and not self._commit.done():
             self._commit.cancel()  # they kept talking: hold the turn
-        self._set_state("listening")
+        if not self._standby():
+            self._set_state("listening")                # (wake standby listens quietly: no pose for every sound)
+
+    def _standby(self) -> bool:
+        return bool(self.wake_gate and self.wake_gate() is True)
 
     # ---------------- utterance → reply ----------------
     async def _handle_utterance(self, pcm: np.ndarray, t_end: float, require_wake: bool) -> None:
@@ -530,7 +544,11 @@ class Engine:
         return True
 
     async def _handle_utterance_inner(self, pcm: np.ndarray, t_end: float, require_wake: bool) -> None:
-        self._set_state("thinking")
+        gate = self.wake_gate() if self.wake_gate else None
+        if gate is False:
+            return
+        if gate is not True:
+            self._set_state("thinking")              # (wake standby listens quietly: no thinking pose for every sound)
         epoch = self._epoch
         hint = self._stt_hint()
         tr = await asyncio.to_thread(self.stt.transcribe, pcm, hint)
@@ -548,6 +566,12 @@ class Engine:
             self._voice_log(f"DROPPED noise/hallucination ({len(pcm) / 16000:.1f}s audio, peak {np.abs(pcm).max() / 32768:.3f}): {text[:80]!r}")
             if not self._commit_held(t_end, stt_s):
                 self._set_state("idle")
+            return
+        if gate is True:                             # the call's mic is shut: only the wake word means anything
+            found, rest = find_wake_word(text, self.settings.get("wake_word").lower())
+            self._voice_log(f"WAKE STANDBY ({'woken' if found else 'ignored'}): {text[:80]}")
+            if found and self.wake_hook and (not self.wake_gate or self.wake_gate() is True):
+                self.wake_hook(rest)
             return
         self.emit({"type": "heard", "text": text, "confidence": round(tr.confidence, 2)})
         found = False

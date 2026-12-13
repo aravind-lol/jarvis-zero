@@ -230,7 +230,7 @@ async def lifespan(app: FastAPI):
     # Started with the key helper (scripts/spidey_keys.py): it owns every shortcut in its own small process, so a busy
     # backend never delays a key on the laptop (Windows waits on a keyboard hook, and drops one that is slow).
     S.keys_external = os.environ.get("SPIDEY_KEYS") == "helper"
-    combos = [c for c in [S.settings.get("listen_hotkey"), "ctrl+alt+space", "ctrl+alt+j", "ctrl+shift+space"] if c]
+    combos = [c for c in [S.settings.get("listen_hotkey"), "ctrl+alt+space", "ctrl+shift+space"] if c]
     if combos and sys.platform == "win32" and not getattr(S, "no_hotkey", False) and not S.keys_external:
         loop = asyncio.get_running_loop()
         S.hotkey = GlobalHotkey(list(dict.fromkeys(combos)), lambda: loop.call_soon_threadsafe(S.engine.listen_once)).start()
@@ -253,9 +253,12 @@ async def lifespan(app: FastAPI):
         threading.Thread(target=_warm_all, daemon=True, name="voice-warm").start()
     if getattr(S, "mausbot_app", None) is not None:
         S.mausbot_app.start_background("Zoro started")    # the brain comes up in the background with Zoro
-    if S.settings.get("call_autostart") and S.settings.get("live_via") != "mausbot" and gemini_key() \
-            and sys.platform == "win32" and not getattr(S, "no_hotkey", False):
-        S.auto_call = asyncio.get_running_loop().create_task(_autostart_call())
+    S.call_paused = False                           # a deliberate hang-up pauses the call until a key press or Start
+    S.wake_owns_mic = False
+    S.engine.wake_gate, S.engine.wake_hook = _wake_gate, _on_wake
+    S.engine.live_mute_toggle = lambda: asyncio.run_coroutine_threadsafe(_call_mute("mutetoggle"), S.loop)
+    if _call_wanted() and sys.platform == "win32" and not getattr(S, "no_hotkey", False):
+        S.auto_call = asyncio.get_running_loop().create_task(_call_supervisor())
     if S.settings.get("live_via") == "mausbot" and sys.platform == "win32" and not getattr(S, "no_hotkey", False):
         S.mb_adopt = asyncio.get_running_loop().create_task(_adopt_mausbot_call())
         S.mb_feed_task = asyncio.get_running_loop().create_task(_call_feed_loop())
@@ -267,7 +270,7 @@ async def lifespan(app: FastAPI):
         S.kill_switch.stop()
     if getattr(S, "call_keys", None):
         S.call_keys.stop()
-    for name in ("mb_feed_task", "mb_call_watch", "mb_adopt"):
+    for name in ("mb_feed_task", "mb_call_watch", "mb_adopt", "auto_call"):
         task = getattr(S, name, None)
         if task is not None:
             task.cancel()
@@ -724,8 +727,9 @@ async def patch_settings(body: SettingsIn):
     tel = ch.get("telephony", {})
     if "sip_lan_enabled" in tel:
         await (S.tel.enable_sip_lan() if tel["sip_lan_enabled"] else S.tel.disable_sip_lan())
-    if {"persona", "persona_notes", "address_as", "reply_length", "live_voice", "call_idle_minutes", "english_only", "call_talk", "friend"} & set(ch):
+    if {"persona", "persona_notes", "address_as", "reply_length", "live_voice", "call_idle_minutes", "english_only", "call_talk", "friend", "call_wake"} & set(ch):
         _apply_call_settings()                              # the next call and the next request use them
+        _sync_wake()
     S.engine.emit({"type": "settings", "settings": new})
     if pending:
         from fastapi.responses import JSONResponse
@@ -1203,7 +1207,16 @@ async def _mausbot_call(on: bool) -> str:
 async def _call_mute(action: str) -> None:
     """Mute, unmute or flip the call's microphone, and keep Zoro's view of it in step."""
     live = getattr(S, "live", None)
-    if live is not None:                            # Zoro's own call: the hidden window's microphone is told
+    if live is None and S.settings.get("live_via") != "mausbot":
+        if action in ("release", "mute", "silence") or not gemini_key() or _killed():
+            return                                  # nothing is listening, so there is nothing to shut
+        S.call_paused = False                       # a key press brings the call back, even after a hang-up
+        await _live_switch(True, standby=True)
+        live = getattr(S, "live", None)
+        if live is None:
+            return
+    if live is not None:                            # Spidey's own call: the hidden window's microphone is told
+        live.wake_opened = False                    # a hand on the keys takes over from the wake word
         if action == "silence":                      # the kill switch: the call ends, nothing listens or speaks
             _live_end()
             return
@@ -1267,7 +1280,7 @@ def _call_state() -> str | None:
 
 def _call_keys_active() -> bool:
     """Ctrl+Q and Ctrl+Windows only do anything while a call is on (and the kill switch isn't)."""
-    return _call_any_on() and not _killed()
+    return (_call_any_on() or _call_wanted()) and not _killed()
 
 
 def _run_now(coro) -> None:
@@ -1392,8 +1405,10 @@ async def _live_switch(on: bool, standby: bool = False) -> str:
     if not on:
         if S.live is None:
             return "We're not on a call."
+        S.call_paused = True                        # you asked: it stays down until a key press or Start
         _live_end()
-        return "Okay, call ended."
+        return "Okay, call ended. Press Ctrl+Q or Ctrl+Windows and I'm back."
+    S.call_paused = False
     if not gemini_key():
         return "Live calls need a Gemini key. Add GEMINI_API_KEY to the .env file, then restart me."
     if S.live is not None:
@@ -1410,6 +1425,8 @@ async def _live_switch(on: bool, standby: bool = False) -> str:
     S.live.token_task = asyncio.get_running_loop().create_task(_mint_token(S.live))   # ready before the window is
     S.engine.conversation.warm_soon()               # and so is the MausBot thread, while the call connects
     S.engine.stop_listening()                       # the call window has the microphone now
+    S.wake_owns_mic = False
+    _sync_wake()                                    # (unless the wake word is on: it listens while the mic is shut)
     S.engine.say_hook = lambda text: (S.live.append("commentary", text) or True) if S.live else False
     S.engine.emit({"type": "live", "on": True})
     await asyncio.to_thread(_open_call_window)
@@ -1433,14 +1450,74 @@ def _on_live_voice(speaking: bool) -> None:
     S.engine.emit({"type": "state", "state": _call_state() or "idle"})
 
 
-async def _autostart_call() -> None:
-    """At start-up: the call connects in the background (mic shut), so the first Ctrl+Q is answered at once."""
+def _call_wanted() -> bool:
+    """The call is Zoro's standing voice: it should be up whenever Spidey is, unless a hang-up paused it, the kill
+    switch is on, or there is no Gemini key (or MausBot's own call window is chosen instead)."""
+    return bool(S.settings.get("call_autostart") and S.settings.get("live_via") != "mausbot" and gemini_key()
+                and not getattr(S, "call_paused", False) and not _killed())
+
+
+async def _call_supervisor() -> None:
+    """Keeps the call up: connected at start-up (mic shut), and connected again if it drops (a lost line, a closed
+    window, an idle limit). Backs off when a call keeps failing at once, so it never spins."""
     await asyncio.sleep(1.5)                        # let the window, keys and MausBot settle first
-    if S.live is None and not _killed():
+    fails, started = 0, 0.0
+    while True:
         try:
-            await _live_switch(True, standby=True)
-        except Exception as exc:                    # noqa: BLE001 — no call is no harm; Ctrl+Alt+J still starts one
-            S.engine.emit({"type": "error", "message": f"The call didn't start by itself: {type(exc).__name__}"})
+            if S.live is None and _call_wanted():
+                if started and time.monotonic() - started < 20:
+                    fails += 1                       # the last call died within seconds
+                elif started:
+                    fails = 0
+                if fails:
+                    await asyncio.sleep(min(60, 3 * 2 ** fails))
+                    if S.live is not None or not _call_wanted():
+                        continue
+                started = time.monotonic()
+                await _live_switch(True, standby=True)
+                if fails == 3:
+                    S.engine.emit({"type": "error", "message": "The call keeps dropping; trying again quietly in the background."})
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:                    # noqa: BLE001 — the supervisor itself never dies
+            S.engine.emit({"type": "error", "message": f"The call didn't start: {type(exc).__name__}"})
+        await asyncio.sleep(2)
+
+
+def _wake_gate():
+    """For the engine: True while the call's mic is shut and the wake word may open it; False while the call owns the
+    voice; None when the wake word is off (the setting) or there is no call."""
+    if S.settings.get("call_wake") is not True:
+        return None
+    live = getattr(S, "live", None)
+    if live is None:
+        return None
+    if live.muted and not live.open and not live.voice_speaking and not _killed():
+        return True
+    return False
+
+
+def _on_wake(rest: str) -> None:
+    """The wake word was heard (on this laptop) while the call's mic was shut: open it, and pass on what followed."""
+    live = getattr(S, "live", None)
+    if live is None or _killed() or S.settings.get("call_wake") is not True or live.voice_speaking:
+        return
+    live.wake_opened = True
+    live.set_open(True) if live.hold else live.set_muted(False)
+    S.engine.emit({"type": "wake", "score": 1.0})
+    S.engine.emit({"type": "live", "on": True, "muted": _call_muted(), "open": live.open})
+    live.woken(rest)
+
+
+def _sync_wake() -> None:
+    """The local microphone listens for the wake word only while that setting is on and a call is up."""
+    want = S.settings.get("call_wake") is True and getattr(S, "live", None) is not None and S.engine.voice_on()
+    if want and not S.engine.listening:
+        S.engine.start_listening()
+        S.wake_owns_mic = S.engine.listening
+    elif not want and getattr(S, "wake_owns_mic", False):
+        S.wake_owns_mic = False
+        S.engine.stop_listening()
 
 
 async def _mint_token(call: LiveCall) -> dict:
@@ -1470,6 +1547,7 @@ def _live_end() -> None:
     except OSError:
         pass
     S.engine.say_hook = None
+    _sync_wake()
     if S.settings.get("spidey_mode") == "free" and S.engine.voice_on() and not _killed():
         S.engine.start_listening()                  # free mode: back to listening for its name after the call
     S.engine.emit({"type": "live", "on": False})
@@ -1579,6 +1657,7 @@ async def live_end():
     if S.settings.get("live_via") == "mausbot":
         await _live_switch(False)
     else:
+        S.call_paused = True                        # a hang-up you asked for: it stays down until a key press or Start
         _live_end()
     return {"on": False}
 

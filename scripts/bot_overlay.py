@@ -2100,9 +2100,9 @@ class Bot:
                           lambda: self.show_bubble(("Playing: " if playing else "Paused: ") + title, hide_after=4)))
             items.append(("pp", GLYPH["pause" if playing else "play"], "", ACCENT, lambda: self._media("playpause")))
             items.append(("next", GLYPH["next"], "", ACCENT, lambda: self._media("next")))
-        if self.status.online and self.status.live:      # on a call: says so; a click hangs up
-            items.insert(0, ("call", GLYPH["speak"], f"On call with {self.status.live_name}" + (" · muted" if self.status.live_muted else ""), ACCENT,
-                             lambda: self.status.post("/api/live/end")))
+        if self.status.online and self.status.live:      # on a call: says so; a click switches the mic (the call stays up)
+            items.insert(0, ("call", GLYPH["speak"], f"{self.status.live_name} · mic " + ("off" if self.status.live_muted else "on"), ACCENT,
+                             lambda: self.status.post("/api/live/mute", {"action": "toggle"})))
         if (items or self.hovered) and self.status.online and self.status.cloud is not None:
             cloud = self.status.cloud
             items.insert(0, ("brain", GLYPH["cloud" if cloud else "local"], "", HINT if cloud else ACCENT, lambda: self.show_bubble(

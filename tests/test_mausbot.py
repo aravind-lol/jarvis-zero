@@ -404,7 +404,7 @@ def test_spidey_voice_call_is_the_default():
     from jarvis import config
     d = config.SHIPPED_DEFAULTS
     assert d["live_via"] == "spidey" and d["voice_live"] is True and d["brain_direct"] is True
-    assert d["call_keys"] is True and d["listen_hotkey"] == "ctrl+alt+j"
+    assert d["call_keys"] is True and d["listen_hotkey"] == ""
 
 
 def _keys():
@@ -456,6 +456,7 @@ def test_call_keys_drive_mausbots_mute(monkeypatch):
                         lambda action, bot="": pressed.append(action) or {"on_call": True, "muted": action == "mute"})
     monkeypatch.setattr(server.S, "engine", type("E", (), {"emit": lambda self, e: events.append(e)})(), raising=False)
     monkeypatch.setattr(server.S, "mb_call_on", True, raising=False)
+    monkeypatch.setattr(server.S, "settings", {"live_via": "mausbot"}, raising=False)    # MausBot's own call, not the default
 
     async def go():
         server.S.loop = asyncio.get_running_loop()
@@ -546,6 +547,7 @@ def test_mausbot_call_lifecycle(monkeypatch):
     for k, v in {"engine": Eng(), "gate": Gate(), "live": None, "mb_call_on": False, "mb_muted": False,
                  "mb_call_pending": False, "mb_call_watch": None, "mausbot_app": None}.items():
         monkeypatch.setattr(server.S, k, v, raising=False)
+    monkeypatch.setattr(server, "_call_wanted", lambda: False)        # MausBot's own call: Zoro's standing call is off
 
     async def go():
         server.S.loop = asyncio.get_running_loop()

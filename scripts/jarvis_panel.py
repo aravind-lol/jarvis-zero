@@ -96,6 +96,11 @@ class Panel:
             self.persona_btns[mode] = b
         self.persona_lbl = tk.Label(prow, text="", bg=BG, fg=HINT, font=(FONT, 8), anchor="w")
         self.persona_lbl.pack(side="left", padx=(int(8 * s), 0))
+        # the call's microphone: a click switches it (the call itself stays up)
+        self.mic_btn = tk.Label(prow, text="", font=(FONT, 9, "bold"), padx=int(10 * s), pady=int(3 * s), cursor="hand2")
+        self.mic_btn.pack(side="right")
+        self.mic_btn.bind("<Button-1>", lambda e: self.link.post("/api/live/mute", {"action": "toggle"}))
+        self._shown_mic = None
         self._shown_persona = None
 
         # the conversation
@@ -308,6 +313,15 @@ class Panel:
         label, colour = ("Offline", HINT) if not link.online else STATES.get(link.state, (link.state.title(), HINT))
         self.dot.itemconfigure(self.dot_id, fill=colour)
         self.state_lbl.configure(text=label)
+        mic = (link.online and bool(getattr(link, "live", False)), bool(getattr(link, "live_muted", False)))
+        if mic != self._shown_mic:
+            self._shown_mic = mic
+            on_call, muted = mic
+            if on_call:
+                self.mic_btn.configure(text="Mic off" if muted else "Mic on", bg=SOFT if muted else ACCENT, fg=INK if muted else "white")
+                self.mic_btn.pack(side="right")
+            else:
+                self.mic_btn.pack_forget()
         pm = getattr(link, "spidey_mode", "logged")
         if pm != self._shown_persona:
             self._shown_persona = pm
