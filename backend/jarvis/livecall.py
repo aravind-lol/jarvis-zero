@@ -150,7 +150,9 @@ def live_rules(name: str = "Zoro") -> str:
         "Do not guess the result while waiting. You may say briefly that you are on it, then wait for the update.",
         "While you work you get quiet status notes saying how long you have worked. Answer questions about progress from the "
         "latest note in one short sentence.",
-        "Never say that an action happened until the result reports it.",
+        "Never say that an action happened until the result reports it. If a result is unclear or only partly done, say "
+        "so plainly and what still needs checking.",
+        "Work you hand over carries on even if the call ends; its answer will reach the user afterwards.",
         "When a permission question comes up, ask it clearly and wait for a clear yes or no. Never answer it yourself.",
         "",
         "To delegate, call the `delegate` tool with the user's request in their own words. Its result is what you learned or "
@@ -299,6 +301,7 @@ class LiveCall:
         self.open = False                             # continuous listening (Ctrl+Windows): the page hears you without the key
         self.lines: list[tuple[str, str]] = []        # (who, text) of this call, kept for the companion memory
         self.on_remember: Callable[[str], None] | None = None   # the voice chose to remember something about the user
+        self.on_after: Callable[[str], None] | None = None      # a result that finished after the call ended
         self.hold = TALK_HOLD                         # hold-to-talk for this whole call, whatever the setting does mid-call
         self.standby = False                          # started with Spidey: mic shut, never hung up for being idle
         self.unmuted_at = 0.0                         # when the talk key went down (a key held too long is let go)
@@ -490,7 +493,7 @@ class LiveCall:
         self._voice(self.voice_speaking)              # the bot thinks while the work runs
         try:
             async with self.work_lock:      # one request at a time, in the order asked
-                reply = "" if self.closed else await self.handle(said)
+                reply = await self.handle(said)   # asked on the call: it runs even if the call has ended since
         except Exception as exc:            # noqa: BLE001 — the voice must hear something
             reply = f"That could not be done just now: {str(exc)[:200]}"
         finally:
@@ -498,7 +501,14 @@ class LiveCall:
             self._voice(self.voice_speaking)
         self.last_activity = time.monotonic()
         self.mark("answer ready, handed to the voice")
-        if self.goodbye or self.closed:
+        if self.closed:                     # hung up while it ran: the answer still reaches you, outside the call
+            if reply.strip() and self.on_after is not None:
+                try:
+                    self.on_after(reply.strip())
+                except Exception:           # noqa: BLE001 — never breaks the next call
+                    pass
+            return
+        if self.goodbye:
             return
         chunks = spoken_chunks(reply) or ["I'm done, but there is nothing to say about it."]
         self.last_answer, self.last_answer_at = chunks, time.monotonic()

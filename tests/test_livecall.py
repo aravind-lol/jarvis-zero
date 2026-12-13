@@ -292,3 +292,28 @@ def test_the_start_up_call_connects_shut_and_is_never_idle_hung_up(client, monke
     client.portal.call(asyncio.sleep, 1.3)
     assert server.S.live is call                                     # idle, yet still connected
     server._live_end()
+
+
+def test_work_asked_on_a_call_finishes_and_reports_after_hang_up():
+    """Like a Dot call: hanging up doesn't drop a job; its answer arrives afterwards, outside the call."""
+    import asyncio as _a
+    from jarvis import livecall
+
+    async def go():
+        after, asked = [], []
+
+        async def handle(text):
+            asked.append(text)
+            await _a.sleep(0.3)
+            return "The report is ready."
+        call = livecall.LiveCall(handle, lambda: None)
+        call.on_after = after.append
+        call._spawn(call._work("check the logs", "d1"))
+        call._spawn(call._work("and the disk", "d2"))         # queued behind the first
+        await _a.sleep(0.05)
+        call.close()                                          # hung up mid-job
+        await _a.sleep(0.9)
+        return asked, after
+    asked, after = _a.run(go())
+    assert asked == ["check the logs", "and the disk"]        # the queued one still runs
+    assert after == ["The report is ready.", "The report is ready."]

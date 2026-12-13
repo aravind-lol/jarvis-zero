@@ -1405,6 +1405,7 @@ async def _live_switch(on: bool, standby: bool = False) -> str:
     S.live.on_caption = _on_live_caption
     S.live.on_voice = _on_live_voice
     S.live.on_remember = S.friend.remember
+    S.live.on_after = _after_call_answer
     S.live.mark("start requested")
     S.live.token_task = asyncio.get_running_loop().create_task(_mint_token(S.live))   # ready before the window is
     S.engine.conversation.warm_soon()               # and so is the MausBot thread, while the call connects
@@ -1413,6 +1414,12 @@ async def _live_switch(on: bool, standby: bool = False) -> str:
     S.engine.emit({"type": "live", "on": True})
     await asyncio.to_thread(_open_call_window)
     return "Calling, sir. I'm listening."
+
+
+def _after_call_answer(text: str) -> None:
+    """A job asked on a call finished after the call ended: shown in the panel and said (or said on the next call)."""
+    S.engine.emit({"type": "transcript", "role": "assistant", "text": text})
+    S.engine.say_now(text[:600])
 
 
 def _on_live_caption(who: str, text: str) -> None:
