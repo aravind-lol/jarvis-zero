@@ -68,7 +68,7 @@ DEFAULTS: dict = {
     "max_utterance_s": 30,
     "stt_model": "base.en",
     "user_name": "",
-    "tts_voice": "en_GB-northern_english_male-medium",  # most natural fast voice; "kokoro:am_michael" = more human, slower
+    "tts_voice": "kokoro:am_fenrir",  # natural local fallback; Piper remains available for lower latency
     "speaking_rate": 1.0,                # 1.0 normal, >1 faster
     "approved_apps": {
         "notepad": "notepad.exe",

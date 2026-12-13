@@ -43,10 +43,13 @@ def test_piper_offline():
 
 
 def test_default_voice_offline():
-    from jarvis.components import PiperTTS, make_tts
+    from jarvis.components import KokoroTTS, PiperTTS, kokoro_voices, make_tts
     from jarvis.config import DEFAULTS
     tts = make_tts(DEFAULTS["tts_voice"], DEFAULTS["speaking_rate"])
-    assert isinstance(tts, PiperTTS) and tts.voice_name == DEFAULTS["tts_voice"]   # real file, not a fallback
+    if DEFAULTS["tts_voice"] in kokoro_voices():
+        assert isinstance(tts, KokoroTTS) and tts.voice_name == DEFAULTS["tts_voice"]
+    else:
+        assert isinstance(tts, PiperTTS)  # supported fallback when the optional Kokoro files are absent
     clip = tts.synthesize("It is 32°C & sunny, with wind at 10 km/h.")
     assert len(clip) / tts.sample_rate > 1.5
 

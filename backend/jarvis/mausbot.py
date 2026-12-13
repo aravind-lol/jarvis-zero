@@ -22,17 +22,22 @@ WAIT_S = 50              # one request waits this long for the bot (MausBot's ow
 _THREAD = re.compile(r"^[\w-]{1,128}$")
 # What the bot is told about where its answer goes. Spidey reads replies aloud in voice mode.
 ENGLISH_ONLY = True      # set from the english_only setting at start-up (server.py)
-SPOKEN_BASE = ("[Said aloud to you through Zoro, your voice on this laptop. Reply as yourself, warmly and naturally, like a "
-               "companion talking: one to three short spoken sentences, no markdown.")
+SPOKEN_BASE = ("[Said aloud through Zoro on this laptop. Speak directly to the user in first person. Lead with the "
+               "answer or the next useful action. Use contractions and everyday phrasing, with brief warmth when the "
+               "moment calls for it. Vary sentence length naturally; avoid a stock greeting, repeated name, 'sir', "
+               "self narration, and markdown. Keep simple answers brief; give enough detail for complex requests.")
 SPOKEN_ENGLISH = " Reply in English only, whatever language the words seem to be in: they are English, possibly misheard."
 
 
 STYLE = ""               # the manner of the line (persona.brain_hint), set from the settings by server.py
-REASONING_NOTE = ("[Reasoning policy for Zoro: Identify the user's real goal and relevant context before acting. "
-                  "For multi-step work, make a short internal plan, carry it through, and check the result before claiming "
-                  "success. Distinguish observations from guesses; verify uncertain facts with available tools. "
-                  "If a step fails, explain the specific blocker and the next useful step. In the final reply, sound like "
-                  "a thoughtful person: answer directly, use natural phrasing, and keep private reasoning private.]")
+REASONING_NOTE = ("[Reasoning policy for Zoro: Read the user's current request in the context of the conversation; "
+                  "resolve references such as 'it' and 'that' before acting. Identify the actual goal and constraints. "
+                  "For multi-step work, plan internally, use available tools, and check the result before claiming success. "
+                  "Separate what you observed from what you inferred; verify uncertain or changing facts. If there are "
+                  "several plausible interpretations, use context first and ask one focused question only when the answer "
+                  "would change the work. Correct mistakes plainly, retain relevant preferences, and do not invent "
+                  "results, memories, feelings, or actions. Answer the question directly, include the useful reason or "
+                  "next step, and keep private reasoning private.]")
 
 
 def spoken_note() -> str:

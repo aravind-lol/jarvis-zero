@@ -655,3 +655,15 @@ def test_personality_presets_shape_the_voice_and_the_brain(monkeypatch):
     assert "brisk and precise" in mausbot.spoken_note() and mausbot.spoken_note().endswith("]")
     assert set(persona.catalogue()) == {"personas", "voices", "lengths"}
 
+
+def test_zoro_reasons_in_context_and_speaks_conversationally():
+    from jarvis import config, conversation, livecall, mausbot, persona
+    assert "resolve references" in mausbot.REASONING_NOTE
+    assert "check the result" in mausbot.REASONING_NOTE
+    assert "do not invent" in mausbot.REASONING_NOTE
+    assert "Use contractions" in mausbot.spoken_note()
+    assert "vary sentence length" in livecall.live_rules()
+    assert "Acknowledge frustration" in persona.preset({"persona": "zoro"})["line"]
+    assert conversation.HOLD_ON == "Let me check that."
+    assert config.SHIPPED_DEFAULTS["tts_voice"] == "kokoro:am_fenrir"
+

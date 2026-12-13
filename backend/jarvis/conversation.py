@@ -54,7 +54,7 @@ BRAIN_TOOLS = frozenset({"think", "plan", "plan_stop", "plan_status", "research"
 FOLLOW_S = 30 * 60                # a long or waiting MausBot job is followed this long, then left to MausBot's window
 BUSY_S = 2.5                      # MausBot saying "working" faster than this means the thread was already busy
 QUICK_S = 1.5                     # no answer by then: a short "one moment" instead of silence (voice only)
-HOLD_ON = ("One moment, sir.", "Let me think.", "Just a second, sir.", "Give me a moment.")
+HOLD_ON = "Let me check that."
 _ASK_STATUS = re.compile(r"\b(?:what|which)\b.{0,25}\b(?:working|doing|busy)\b|\bon what\b.{0,25}\bworking\b|"
                          r"\b(?:any|an)\s+update\b|\b(?:progress|status)\b|\bis it (?:done|ready|finished)\b|"
                          r"\bstill working\b|\bhow(?:'s| is) it going\b", re.I)
@@ -2516,7 +2516,7 @@ class Conversation:
         if self.channel == "phone" or self.settings.get("io_mode") != "chat":
             done, _ = await asyncio.wait({ask}, timeout=QUICK_S)
             if not done:
-                yield random.choice(HOLD_ON)          # no dead air while the brain thinks
+                yield HOLD_ON                       # one brief update while the brain thinks
         try:
             text, _ = await asyncio.shield(ask)
         except asyncio.CancelledError:                # you spoke over it: the answer still comes, a moment later

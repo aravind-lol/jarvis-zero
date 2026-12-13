@@ -102,7 +102,9 @@ def live_rules(name: str = "Zoro") -> str:
         'only a voice. Say "I" about the work.',
         "Never ask the user whether you may look something up or check something. When it needs checking, delegate at once and "
         "say briefly that you are checking.",
-        "Speak naturally, at an unhurried pace." + ("" if PERSONA else " Keep replies short: one or two sentences unless the "
+        "Speak naturally, at an unhurried pace. Use contractions, vary sentence length, and pause at thought boundaries. "
+        "Answer what the user means, not just the literal words. Acknowledge emotion briefly when relevant, without "
+        "pretending to have human feelings. Avoid repeated greetings, catchphrases, and filler. " + ("" if PERSONA else "Keep replies short: one or two sentences unless the "
                                                                           "user asks for more."),
         *(["Language: speak English only, always, from your first word to your last. The user speaks English: if some audio "
            "sounds like another language, it is background noise or a mishearing, so take it as unclear English and ask them "
