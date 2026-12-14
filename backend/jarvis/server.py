@@ -1077,9 +1077,15 @@ async def ws(websocket: WebSocket):
 
     async def ticker():
         while True:  # mic level + status heartbeat for the indicators
-            await asyncio.sleep(0.25)
-            await websocket.send_json({"type": "level", "mic": S.engine.status()["mic_level"],
-                                       "state": _call_state() or S.engine.state})
+            state = _call_state() or S.engine.state
+            mic = S.engine.status()["mic_level"]
+            energy = None
+            if getattr(S, "live", None) is not None:
+                energy = getattr(S.live, "energy", None)
+            elif not getattr(S, "mb_call_on", False):
+                energy = min(1, 8 * getattr(S.engine.speaker, "level", 0) if state == "speaking" else 20 * mic)
+            await websocket.send_json({"type": "level", "mic": mic, "energy": energy, "state": state})
+            await asyncio.sleep(0.08 if state in ("speaking", "listening") else 0.25)
 
     tick = asyncio.create_task(ticker())
     try:

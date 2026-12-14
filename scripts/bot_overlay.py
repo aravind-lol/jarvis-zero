@@ -120,6 +120,24 @@ PET_DIR = Path(__file__).resolve().parents[1] / "assets" / "pet" / "frames"
 DEFAULT_COSTUME = "spider" if (PET_DIR / "index.json").exists() else "classic"
 
 
+def voice_frame(frames, listening, strength):
+    """Render a fixed body with a moving mouth or a listening meter."""
+    from PIL import Image, ImageDraw
+    if not listening:
+        if strength <= 4:
+            return Image.blend(frames[0], frames[1], strength / 4)
+        return Image.blend(frames[1], frames[2], (strength - 4) / 5)
+    frame = frames[0].copy()
+    if strength:
+        draw = ImageDraw.Draw(frame)
+        k = frame.width / 176
+        for j in range(3):
+            h = (3 + strength * (2 if j == 1 else 1)) * k
+            x = (149 + 8 * j) * k
+            draw.line((x, 53*k-h, x, 53*k+h), fill="#58e4b3", width=max(1, round(4*k)))
+    return frame
+
+
 class PetFrames:
     """Zoro's actions from one transparent atlas, with per-action playback timing."""
 
@@ -179,7 +197,7 @@ class PetFrames:
                 return True
         return False
 
-    def image(self, name: str, t: float, sy: float = 1.0, tilt: float = 0.0, duration: float | None = None):
+    def image(self, name: str, t: float, sy: float = 1.0, tilt: float = 0.0, duration: float | None = None, intensity=None):
         from PIL import Image, ImageTk
         frames = self.frames(name)
         if duration and not self.actions[name].get("loop", True):
@@ -187,12 +205,14 @@ class PetFrames:
         else:
             i = int(t * self.actions[name].get("fps", self.fps)) % len(frames)
         sy, tilt = round(sy, 2), int(round(tilt / 3) * 3) % 360
-        key = (name, i, sy, tilt)
+        key = (self.actions[name]["poses"][i] if "poses" in self.actions[name] else (name, i), sy, tilt)
+        if intensity is not None:
+            key = (name, intensity)
         hit = self.cache.get(key)
         if hit is not None:
             self.cache.move_to_end(key)
             return hit
-        fr = frames[i]
+        fr = frames[i] if intensity is None else voice_frame(frames, name == "listen", intensity)
         if sy != 1.0:
             fr = fr.resize((max(2, round(self.w / math.sqrt(sy))), max(2, round(self.h * sy))), Image.BICUBIC)
         if tilt:
@@ -544,6 +564,9 @@ class Link(threading.Thread):
                         kind = ev.get("type")
                         if kind in ("level", "state"):
                             self.state = ev.get("state", self.state)
+                            if kind == "level":
+                                self.energy = ev.get("energy")
+                                self.energy_at = time.monotonic()
                         elif kind == "hello":
                             self.state = (ev.get("status") or {}).get("state", self.state)
                             self.io_mode = (ev.get("status") or {}).get("io_mode", self.io_mode)
@@ -782,8 +805,11 @@ class Bot:
         self.fling: dict | None = None                          # thrown: sliding with momentum
         self.drag_samples: list[tuple[float, int, int]] = []
         self.perch: dict | None = None                          # sitting on top of another app's window
-        self.next_wander = 45.0
-        self.wander_side = 1
+        self.next_wander = 2.0
+        self.surveyed = False
+        self.intensity = 0.0
+        self.exertion = 0
+        self.last_ledge = None
         self.ptr, self.ptr_moved_at, self.ptr_t = (0, 0), -99.0, 0.0
         self.ptr_dist, self.flinch_cool = 1e9, 0.0
         self.away_for, self.present_at, self.last_yawn = 0.0, 0.0, -99.0
@@ -894,19 +920,13 @@ class Bot:
         self.poke()
         if self.moved:
             self.moved = False
-            # flicked hard: let go mid-motion, so it flies off and slides to a stop
             now = time.monotonic()
-            recent = [smp for smp in self.drag_samples if now - smp[0] < 0.1]
+            recent = [sample for sample in self.drag_samples if now - sample[0] < 0.1]
+            vx = vy = 0
             if len(recent) >= 2 and now - recent[-1][0] < 0.05:
                 dt = max(0.012, recent[-1][0] - recent[0][0])
-                vx, vy = (recent[-1][1] - recent[0][1]) / dt, (recent[-1][2] - recent[0][2]) / dt
-                if math.hypot(vx, vy) > 1300 * self.s:
-                    self.fling = {"vx": vx, "vy": vy, "fx": float(self.x), "fy": float(self.y), "t": now,
-                                  "roll": self.tilt_now, "dist": 0.0, "bounces": 0}
-                    return
-            self._set_home()
-            # dropped: a little squish, or dizzy if it was swung around a lot
-            self.react("dizzy" if self.drag_dist > 900 * self.s else "land")
+                vx, vy = [(recent[-1][i] - recent[0][i]) / dt for i in (1, 2)]
+            self._fall(vx, vy)
             return
         self._save_pos()
         px, py = getattr(self, "press_at", (e.x_root, e.y_root))
@@ -1287,9 +1307,6 @@ class Bot:
                 continue
             if ev.get("type") == "mood":                        # Zoro's feeling about this moment: act it out
                 self.quick_mood = str(ev.get("mood") or "")
-                if self.quick_mood in MOOD_ANIM and not self.alert_text:
-                    self.poke()
-                    self.react(MOOD_ANIM[self.quick_mood], awake=True)
                 continue
             if ev.get("type") == "meme":                        # …and the meme for it, beside spidey
                 if self.status.memes_on:
@@ -1923,6 +1940,7 @@ class Bot:
         self.particles: list[dict] = []
         self.last_activity = 0.0
         self.sleepy = False
+        self.asleep_since = 0.0
         self.next_z = 0.0
         self.prev_state = "idle"
         self.hovered = self.moved = False
@@ -1954,7 +1972,9 @@ class Bot:
         self.c.itemconfigure(self.i_sphere, anchor="center" if on else "s")
 
     # which recorded move plays for what the bot is doing (its own hops, tilts and spins move the whole body)
-    PET_ACTIONS = {"hop": "jump", "wake": "greet", "land": "idle", "tilt": "confused", "wiggle": "happy", "happy": "happy",
+    PET_ACTIONS = {"survey": "survey", "check_map": "check_map", "journal": "journal",
+                   "tea_break": "tea_break", "settle": "settle",
+                   "hop": "jump", "wake": "stretch", "land": "idle", "tilt": "confused", "wiggle": "happy", "happy": "happy",
                    "surprised": "surprised", "spin": "happy", "wink": "wink", "shake": "grumpy",
                    "nod": "happy", "dizzy": "dizzy", "love": "love", "yawn": "yawn", "celebrate": "celebrate",
                    "blep": "blep", "lick": "blep", "walk": "walk", "leap": "jump", "wave": "wave",
@@ -1987,10 +2007,21 @@ class Bot:
             return "read", t, None
         if state in self.PET_STATES:
             return self.PET_STATES[state], t, None
+        if self.action and self.action.get("doze"):
+            return "drift_off", t - self.action["start"], self.action["dur"]
         if self.action and self.action["name"] == "walk":
             return ("walk_r" if self.action.get("side", 1) > 0 else "walk_l"), t - self.action["start"], None
         if self.action and self.action["name"] in self.PET_ACTIONS and not (self.sleepy and self.action["name"] == "yawn"):
             return self.PET_ACTIONS[self.action["name"]], t - self.action["start"], self.action["dur"]
+        if self.sleepy:
+            return ("deep_sleep" if t - self.asleep_since >= 30 else "sleepy"), t, None
+        if self.hovered and self.hover_since is not None and not self.action:
+            elapsed = time.monotonic() - self.hover_since
+            if elapsed >= 0.15:
+                return "look_up", elapsed - 0.15, 0.75
+            return "idle", t, None
+        if getattr(self, "perch", None) and not self.action:
+            return "meditate", 0, None
         if mode in self.PET_MODES:
             return self.PET_MODES[mode], t, None
         if open_ < 0.5:
@@ -2326,7 +2357,7 @@ class Bot:
             for i in range(14):
                 after(i * 25, lambda: self.spawn("confetti"))
         elif name == "yawn" and not extra.get("awake"):          # a night-time yawn while you're around: stays up
-            after(int(dur * 1000), lambda: setattr(self, "sleepy", True))
+            self.action["doze"] = True
         elif name == "flinch":
             self.spawn("!")
         elif name == "leap":
@@ -2335,6 +2366,8 @@ class Bot:
     def poke(self):
         """Something happened (click, chat, JARVIS doing something): wake up if asleep."""
         self.last_activity = time.monotonic() - self.t0
+        if self.action and self.action.get("doze"):
+            self.action = None
         if self.sleepy:
             self.sleepy = False
             self.react("wake")
@@ -2371,7 +2404,7 @@ class Bot:
         (fx, fy), (tx, ty), s = a["frm"], a["to"], self.s
         if a["name"] == "walk":                                  # moves only while in the air
             n = a["n"]
-            u = (min(n - 1, int(p * n)) + _ease(((p * n) % 1.0 if p < 1 else 1.0) / 0.88)) / n
+            u = _ease(max(0, p))
             off = 0.0
         else:                                                    # leap
             u = _ease((p - 0.15) / 0.7)
@@ -2463,6 +2496,9 @@ class Bot:
             return out
         p = (t - a["start"]) / a["dur"]
         if p >= 1:
+            if a.get("doze"):
+                self.sleepy = True
+                self.asleep_since = t
             self.action = None
             return out
         name, side = a["name"], a["side"]
@@ -2519,7 +2555,7 @@ class Bot:
         elif name == "walk":                                     # a stroll: little hops, leaning the way it goes
             n = a["n"]
             q = (p * n) % 1.0
-            out["lift"] = 5 * s * 4 * q * (1 - q)
+            out["lift"] = 1.4 * s * math.sin(math.pi * q) ** 2
             out["sy"] = 1 - 0.08 * (1 - q / 0.12) if q < 0.12 else 1 - 0.08 * ((q - 0.88) / 0.12) if q > 0.88 \
                 else 1 + 0.04 * math.sin(math.pi * (q - 0.12) / 0.76)
             out["tilt"] = 6 * side * fade
@@ -2712,6 +2748,8 @@ class Bot:
             self.present_at = t
         idle = idle_seconds()
         away = min(idle if idle is not None else t - self.last_activity, t - self.present_at)
+        if away < 1.5 and (self.sleepy or (self.action and self.action.get("doze"))) and not self.away_for:
+            self.poke()
         if away >= 120:
             self.away_for = max(self.away_for, away)
         elif self.away_for and away < 1.5:
@@ -2727,11 +2765,11 @@ class Bot:
         if self.perch and not (self.action and "to" in self.action) and not (self.drag or self.fling):
             rect = window_rect(self.perch["hwnd"])
             if rect is None or rect[2] - rect[0] < self.perch["off"] + self.w:
-                self._leave_perch()
+                self._fall()
             elif rect != self.perch["rect"]:
                 ny = rect[1] - self.h + round(5 * s)
                 wa = work_area(rect[0] + self.perch["off"] + self.w / 2, rect[1])
-                if wa and ny < wa[1]:
+                if not wa or ny < wa[1] or ny + self.h > wa[3] or not wa[0] <= rect[0] + self.perch['off'] <= wa[2] - self.w:
                     self._leave_perch()
                 else:
                     if not self.action:
@@ -2743,30 +2781,71 @@ class Bot:
                                          or self.bar is not None or self.ring is not None
                                          or self.status.typing_where or self.status.task.get("on")
                                          or self.status.research.get("on"))
-        if quiet and self.wander.get() and self.status.spidey_mode == "free" and away < 60 and t > self.next_wander \
-                and not self.guiding:
-            self.next_wander = t + 45
-            self._wander(t)
+        busy = (state != "idle" or self.status.typing_where or self.status.task.get("on")
+                or self.status.research.get("on") or self.status.looking_until > time.monotonic()
+                or self.alert_text or self.drag or self.hovered or self.bar is not None or self.guiding)
+        if busy or not self.wander.get():
+            self.next_wander = t + 8
+            if self.action and self.action.get("autonomous"):
+                self.action = None
+        elif quiet and t >= self.next_wander and away < 60:
+            self._explore(t, away)
+            if self.action:
+                self.action["autonomous"] = True
 
-    def _wander(self, t: float):
-        s = self.s
-        hx, hy = self.home
+    def _pastime(self, name):
+        strip = self.pet.actions[name]
+        self.react(name, dur=strip["frames"] / strip["fps"], autonomous=True)
+
+    def _explore(self, t, away):
+        """Choose one destination or rest, remembering effort and the last window visited."""
+        self.next_wander = t + 12
+        if self.pet and not self.surveyed:
+            self.surveyed = True
+            self.next_wander = t + 5
+            self._pastime("survey")
+            return
         if self.perch:
-            if t > self.perch["until"]:
+            self.next_wander = self.perch["until"]
+            if t >= self.next_wander:
+                self.next_wander = t + 18
                 self._leave_perch()
             return
-        if math.hypot(self.x - hx, self.y - hy) > 6:            # been out a while: back home
-            near = abs(self.y - hy) < 4 and abs(self.x - hx) < 120 * s
-            self.travel(hx, hy, "walk" if near else "leap")
+        if self.exertion >= 3:
+            self.exertion = 0
+            if self.pet:
+                self._pastime("tea_break" if away < 10 else "settle")
+            else:
+                self.react("meditate", dur=9)
             return
-        # One short stroll after sustained quiet, then return home on the next interval.
-        # Alternate direction only when a screen edge leaves no room.
-        for side in (self.wander_side, -self.wander_side):
-            x, y = self._clamp(hx + side * 80 * s, hy)
-            if abs(x - hx) > 30 * s:
-                self.wander_side = -side
-                self.travel(x, y, "walk")
-                return
+        left, _, right, floor = self._bounds()
+        px, py = self.ptr
+        if away >= 35:
+            self.exertion = 0
+            self.next_wander = t + 30
+            self.travel(*self.home, style="leap", then=self._rest_at_home)
+            return
+        if away >= 5 and self._try_perch(t):
+            self.exertion += 2
+            return
+        # Walk away from the user's work. Turn inward when the edge blocks that path.
+        direction = -1 if px > self.x + self.cx else 1
+        stride = min(230 * self.s, (right - left) * 0.23)
+        for side in (direction, -direction):
+            x, y = self._clamp(self.x + side * stride, floor)
+            if abs(x - self.x) < stride / 3 or math.hypot(px - x - self.cx, py - y - self.h / 2) < self.w:
+                continue
+            self.travel(x, y, "walk" if abs(self.y - y) < 4 else "leap")
+            self.exertion += 1
+            if self.pet and self.action and self.exertion < 3:
+                activity = "check_map" if self.exertion == 1 else "survey"
+                self.action["then"] = lambda: self._pastime(activity)
+            return
+        self.react("calm", dur=4)
+
+    def _rest_at_home(self):
+        if self.pet:
+            self._pastime("settle")
 
     def _try_perch(self, t: float) -> bool:
         """Leap up and sit on the top edge of the window you're using (if it's a normal, not maximised one)."""
@@ -2775,17 +2854,21 @@ class Bot:
         if not rect or rect[2] - rect[0] < 320 * s or rect[3] - rect[1] < 200 * s:
             return False
         l, top, r, b = rect
-        x = round(l + (r - l) * random.uniform(0.2, 0.55) - self.w / 2)
+        if hwnd == self.last_ledge:
+            return False
+        x = round(l + (r - l) * (0.25 if self.ptr[0] > (l + r) / 2 else 0.75) - self.w / 2)
         y = round(top - self.h + 5 * s)                          # shadow sits right on the window's top edge
         wa = work_area(x + self.w / 2, top)
-        if not wa or y < wa[1] or x < wa[0] or x + self.w > wa[2]:
+        if not wa or wa != work_area(self.x + self.cx, self.y + self.h / 2) or y < wa[1] or x < wa[0] or x + self.w > wa[2] or y + self.h > wa[3]:
             return False
         self.travel(x, y, "leap", then=lambda: self._perched(hwnd, rect, x - l), clamp=False)
         return True
 
     def _perched(self, hwnd: int, rect: tuple, off: int):
-        self.perch = {"hwnd": hwnd, "rect": rect, "off": off, "until": time.monotonic() - self.t0 + random.uniform(25, 60)}
-        self.react("wiggle")
+        self.last_ledge = hwnd
+        if self.pet:
+            self._pastime("journal")
+        self.perch = {"hwnd": hwnd, "rect": rect, "off": off, "until": time.monotonic() - self.t0 + 32}
 
     def _leave_perch(self):
         self.perch = None
@@ -2843,35 +2926,43 @@ class Bot:
             self.root.after(1000 if asleep else 200, lambda: self.bubble is None and self.show_bubble(
                 hello or "Welcome back!", hide_after=3.5))
 
+    def _fall(self, vx=0, vy=0):
+        self.perch = self.action = None
+        limit = 1450 * self.s
+        self.fling = dict(fx=self.x, fy=self.y, vx=max(-limit, min(limit, vx)),
+                          vy=max(-limit, min(limit, vy)), t=time.monotonic(), roll=0)
+
     def _fling_step(self):
-        """Thrown: slides with momentum, rolling as it goes, bounces off the screen edges, then stops (dizzy if it
-        was a wild ride). Where it stops becomes home."""
-        f, s, now = self.fling, self.s, time.monotonic()
-        dt = min(0.05, now - f["t"])
+        f, now = self.fling, time.monotonic()
+        dt = max(0, min(0.05, now - f["t"]))
         f["t"] = now
-        decay = math.exp(-2.8 * dt)
-        f["vx"], f["vy"] = f["vx"] * decay, f["vy"] * decay
+        left, top, right, floor = self._bounds()
+        f["vy"] += 2150 * self.s * dt
         f["fx"] += f["vx"] * dt
         f["fy"] += f["vy"] * dt
-        f["dist"] += math.hypot(f["vx"], f["vy"]) * dt
-        f["roll"] += math.degrees(f["vx"] * dt / self.r)
-        l, t, r, b = self._bounds()
-        for ax, lo, hi in (("x", l, r), ("y", t, b)):
-            if not lo <= f["f" + ax] <= hi:
-                f["f" + ax] = min(max(f["f" + ax], lo), hi)
-                f["v" + ax] *= -0.55
-                f["bounces"] += 1
-                self.spawn("star")
+        if not left <= f["fx"] <= right:
+            f["fx"] = min(right, max(left, f["fx"]))
+            f["vx"] *= -0.38
+        if f["fy"] < top:
+            f["fy"], f["vy"] = top, abs(f["vy"]) * 0.2
+        if f["fy"] >= floor and f["vy"] >= 0:
+            f["fy"] = floor
+            f["vy"] = -0.18 * f["vy"] if f["vy"] > 320 * self.s else 0
+            f["vx"] *= math.exp(-16 * dt)
         self._goto(round(f["fx"]), round(f["fy"]))
-        if math.hypot(f["vx"], f["vy"]) < 70 * s:
+        if f["fy"] == floor and not f["vy"] and abs(f["vx"]) < 20 * self.s:
             self.fling = None
             self._set_home()
-            self.react("dizzy" if f["dist"] > 1500 * s or f["bounces"] >= 3 else "land")
+            self.react("land")
 
     def draw(self, t: float, state: str):
         c, s, r = self.c, self.s, self.r
         rnd = round
         self._life(t, state)
+        if self.pet and not (self.drag or self.fling or self.perch or self.guiding or self.action
+                             or self.showcase or self.hovered or self.bar or self.bubble) and state == "idle":
+            if self.y < self._bounds()[3] - 1:
+                self._fall()
         self._travel_step(t)
         # what JARVIS is doing wakes spidey up and sometimes gets a reaction
         if state != self.prev_state:
@@ -2916,7 +3007,23 @@ class Bot:
             feet = self.h - rnd(6 * s) - lift
             blinking = t % 4.2 <= 0.16 or f["open"] < 0.5
             name, clock, duration = self._pet_strip(state, mode, 0.2 if blinking else 1.0)
-            img = P.image(name, clock, sy, tilt, duration)
+            if name in ("talk", "headset", "listen"):
+                cx, feet, sy, tilt, hover, lift = self.cx, self.h - rnd(6 * s), 1.0, 0.0, 0.0, 0.0
+            elif name in ("idle", "idle_l", "idle_r", "blink", "sleepy", "deep_sleep") and not self.action:
+                # A small rise and fall without rescaling the artwork.
+                period = 5.6 if self.sleepy else 3.8
+                feet -= min(1.0, s) * (1 - math.cos(t * math.tau / period))
+            # Atlas poses already contain the movement. Never squash or rotate the drawing.
+            sy, tilt = 1.0, 0.0
+            intensity = None
+            if name in ("talk", "headset", "listen"):
+                level = getattr(self.status, "energy", None)
+                if level is not None and time.monotonic() - self.status.energy_at < 0.4:
+                    self.intensity += (level * 9 - self.intensity) * 0.42
+                    intensity = max(0, min(9, round(self.intensity)))
+            else:
+                self.intensity = 0
+            img = P.image(name, clock, sy, tilt, duration, intensity)
             if c.itemcget(self.i_sphere, "image") != str(img):
                 c.itemconfigure(self.i_sphere, image=img)
             c.coords(self.i_sphere, cx, rnd(feet - P.feet * sy + P.h * sy / 2))   # squashes from the feet
@@ -2937,7 +3044,7 @@ class Bot:
         c.coords(self.i_shadow, rnd(cx - sw), shy - rnd(2.5 * s), rnd(cx + sw), shy + rnd(2.5 * s))
         c.itemconfigure(self.i_shadow, state="hidden" if f["hang"] else "normal")   # no floor under it up there
         # listening / reminder ring
-        if state in ("listening", "alert"):
+        if state == "alert" or (state == "listening" and self.pet is None):
             c.itemconfigure(self.i_ring, outline=ALERT if state == "alert" else GLOW)
             g = 2 * s + 2 * s * (0.5 + 0.5 * math.sin(t * 5))
             gx = self.dw / 2 / math.sqrt(sy) + g

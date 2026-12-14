@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 from PIL import Image, ImageChops
 
-from scripts.bot_overlay import Bot
+from scripts.bot_overlay import Bot, PetFrames, voice_frame
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,18 +55,70 @@ def test_task_state_preempts_gesture():
     assert bot._pet_strip("thinking", "", 1)[0] == "read"
 
 
-def test_free_walk_goes_out_and_back_without_random_action():
+def test_sleep_can_be_interrupted_and_speech_owns_the_pose(monkeypatch):
     bot = Bot.__new__(Bot)
-    bot.s = 1
-    bot.home = (100, 100)
-    bot.x, bot.y = bot.home
-    bot.perch = None
-    bot.wander_side = 1
-    bot._clamp = lambda x, y: (round(x), round(y))
+    bot.t0, bot.s = 0, 1
+    bot.drag = bot.fling = bot.sleepy = False
+    bot.status = SimpleNamespace(live=True)
+    bot.hovered, bot.hover_since = True, 1
+    monkeypatch.setattr("scripts.bot_overlay.time.monotonic", lambda: 35)
+    bot.action = {"name": "yawn", "doze": True, "start": 0, "dur": 2}
+    bot.poke()
+    assert bot.action is None and not bot.sleepy
+    assert bot._pet_strip("idle", "happy", 1)[0] == "look_up"
+    bot.hovered = False
+    bot.action = {"name": "yawn", "doze": True, "start": 0, "dur": 2}
+    bot._performance(2)
+    assert bot._pet_strip("idle", "", 1)[0] == "deep_sleep"
+    assert bot._pet_strip("speaking", "", 1)[0] == "headset"
+
+
+def test_exploration_turns_at_edge_rests_and_returns_home():
+    bot = Bot.__new__(Bot)
+    bot.s, bot.w, bot.h, bot.cx = 1, 80, 110, 40
+    bot.home = (600, 700)
+    bot.x, bot.y = 995, 700
+    bot.ptr, bot.perch, bot.exertion = (200, 500), None, 2
+    bot._bounds = lambda: (0, 0, 1000, 700)
+    bot._try_perch = lambda t: False
     trips = []
-    bot.travel = lambda x, y, style: trips.append((x, y, style))
-    bot._wander(45)
-    assert trips == [(180, 100, "walk")]
-    bot.x, bot.y = trips[0][:2]
-    bot._wander(90)
-    assert trips[-1] == (100, 100, "walk")
+    bot.pet = PetFrames(0.5)
+    bot.surveyed = False
+    bot.action = None
+    bot.travel = lambda x, y, style, then=None: trips.append((x, y, style))
+    bot.react = lambda name, dur, autonomous: trips.append(name)
+    bot._explore(2, 1)
+    assert trips.pop() == "survey"
+    bot._explore(20, 1)
+    assert trips == [(765, 700, "walk")]
+    bot._explore(40, 2)
+    assert trips[-1] == "tea_break"
+    bot._explore(80, 40)
+    assert trips[-1] == (600, 700, "leap")
+
+
+def test_voice_frames_keep_body_fixed():
+    pet = PetFrames(1)
+    for name in ("talk", "listen"):
+        frames = [voice_frame(pet.frames(name), name == "listen", i) for i in range(10)]
+        assert len({f.tobytes() for f in frames}) == 10
+        assert len({f.crop((0, 96, 176, 222)).tobytes() for f in frames}) == 1
+
+
+def test_drop_reaches_floor_and_stops(monkeypatch):
+    bot = Bot.__new__(Bot)
+    bot.x, bot.y, bot.s = 90, 20, 1
+    bot._bounds = lambda: (0, 0, 100, 500)
+    positions = []
+    bot._goto = lambda x, y: positions.append((x, y))
+    bot._set_home = lambda: None
+    bot.react = lambda name: None
+    clock = iter(i / 60 for i in range(200))
+    monkeypatch.setattr("scripts.bot_overlay.time.monotonic", lambda: next(clock))
+    bot._fall(700, -300)
+    for _ in range(180):
+        if not bot.fling:
+            break
+        bot._fling_step()
+    assert bot.fling is None and positions[-1][1] == 500
+    assert all(0 <= x <= 100 and 0 <= y <= 500 for x, y in positions)

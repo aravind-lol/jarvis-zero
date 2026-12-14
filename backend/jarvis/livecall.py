@@ -391,6 +391,10 @@ class LiveCall:
             if self.closed:
                 return
             kind = e.get("type")
+            if kind == "meter":
+                if isinstance(e.get("value"), (int, float)):
+                    self.energy = max(0, min(1, e["value"]))
+                continue
             self.last_activity = time.monotonic()
 
             def ms(key, default=0.0):

@@ -24,6 +24,15 @@ YS = (7, 141, 274, 409, 529, 652, 772, 883, 994, 1115, 1246)
 # Frame IDs are the printed numbers in the supplied sheet. One event owns one
 # action at a time; persistent states use steady poses to avoid visual flicker.
 SEQUENCES = {
+    "survey": ([1, 3, 7, 7, 1, 8, 8, 4, 1], 4),
+    "check_map": ([31, 91, 91, 91, 92, 92, 91, 91, 93], 2),
+    "journal": ([30, 36, 36, 36, 34, 34, 34, 36, 36, 34, 34, 30], 1),
+    "tea_break": ([30, 78, 78, 79, 79, 78, 78, 30], 1),
+    "settle": ([30, 50, 76, 76, 76, 76, 50, 30], 1),
+    "look_up": ([3, 4, 5], 4),
+    "stretch": ([75, 80, 9], 3),
+    "deep_sleep": ([74], 1),
+    "drift_off": ([71, 72, 72], 2),
     "idle": ([1], 1), "idle_l": ([7], 1), "idle_r": ([8], 1), "blink": ([2], 1),
     "listen": ([48], 1), "think": ([31], 1), "talk": ([101, 102, 103, 102], 4),
     "headset": ([101, 102, 103, 102], 4), "explain": ([40, 41], 2), "cheer": ([67], 1),
@@ -77,13 +86,15 @@ def extract(sheet: Image.Image, number: int) -> Image.Image:
         raise ValueError(f"Pose {number} has no character")
     body = labels == sizes.argmax()  # excludes the printed number and grid lines
     body = ndimage.binary_fill_holes(body)
-    body = ndimage.binary_erosion(body, iterations=1)
     ys, xs = np.where(body)
     box = (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
     alpha = Image.fromarray((body * 255).astype(np.uint8), "L").filter(ImageFilter.GaussianBlur(0.35))
     figure = crop.crop(box)
     alpha = alpha.crop(box)
-    scale = min(158 / figure.width, 205 / figure.height)
+    # Preserve the body proportions of crouching, seated and airborne poses.
+    seated = {25, 28, 30, 32, 34, 35, 36, 46, 50, 64, 73, 75, 76, 78, 79}
+    height = 155 if number == 74 else 168 if number in seated else 184 if number in (26, 27, 29) else 205
+    scale = min(166 / figure.width, height / figure.height)
     dims = (max(1, round(figure.width * scale)), max(1, round(figure.height * scale)))
     figure = figure.resize(dims, Image.Resampling.LANCZOS)
     figure.putalpha(alpha.resize(dims, Image.Resampling.LANCZOS))

@@ -364,6 +364,11 @@ function onMic(f){
     filled=0;  // about 100 ms of 16 kHz audio per message
     if(!muted)sendPcm(pcm);else if(talkHold&&openMic)vadChunk();else if(talkHold)keepPre();
     if(speaking&&analyser){analyser.getByteTimeDomainData(scope);var sum=0;for(var k=0;k<scope.length;k++)sum+=Math.abs(scope[k]-128);level=Math.min(1,sum/scope.length/22)}
+    if(!events.length && (speaking || !muted || openMic)){
+      var peak=0;
+      for(var j=0;j<pcm.length;j++)peak=Math.max(peak,Math.abs(pcm[j]));
+      relay({type:'meter',value:speaking?level:Math.min(1,peak/6000)});
+    }
   }
 }
 
